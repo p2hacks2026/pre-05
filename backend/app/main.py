@@ -1,8 +1,66 @@
-from fastapi import FastAPI
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
 
-app = FastAPI()
+import uvicorn
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from app.api.router import router
+from app.config import DEFAULT_CONFIG_PATH, AppConfig, load_config
+from app.core.state import HatStateStore
+
+logger = logging.getLogger("app")
 
 
-@app.get("/health")
-async def health() -> dict[str, str]:
-    return {"status": "ok"}
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    logger.info("Application started")
+    try:
+        yield
+    finally:
+        logger.info("Application stopped")
+
+
+async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+    logger.error("Unhandled exception during %s", request.method, exc_info=exc)
+    return JSONResponse({"detail": "Internal Server Error"}, status_code=500)
+
+
+def _build_app(config: AppConfig) -> FastAPI:
+    logging.basicConfig()
+    logger.setLevel(config.logging.level)
+
+    application = FastAPI(lifespan=lifespan)
+    application.state.config = config
+    application.state.hat_store = HatStateStore()
+    application.include_router(router)
+    application.add_exception_handler(Exception, handle_unexpected_error)
+    return application
+
+
+def create_app(config_path: Path | None = None) -> FastAPI:
+    path = DEFAULT_CONFIG_PATH if config_path is None else config_path
+    application = _build_app(load_config(path))
+    logger.info("Loaded configuration from %s", path)
+    return application
+
+
+def __getattr__(name: str) -> FastAPI:
+    if name != "app":
+        raise AttributeError(name)
+    # The existing container copies Python sources only.
+    try:
+        application = create_app()
+    except FileNotFoundError:
+        application = _build_app(AppConfig())
+        logger.info("Using built-in configuration defaults")
+    globals()["app"] = application
+    return application
+
+
+if __name__ == "__main__":
+    application = create_app()
+    server = application.state.config.server
+    uvicorn.run(application, host=server.host, port=server.port, workers=1)

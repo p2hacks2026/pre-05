@@ -1,0 +1,66 @@
+import asyncio
+import logging
+from pathlib import Path
+
+import httpx
+import pytest
+
+from app.main import create_app
+
+
+def test_health_without_devices(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO)
+    application = create_app()
+    assert application.state.hat_store.list_all() == []
+
+    async def check_health() -> None:
+        async with (
+            application.router.lifespan_context(application),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=application),
+                base_url="http://testserver",
+            ) as client,
+        ):
+            response = await client.get("/health")
+            assert response.status_code == 200
+            assert response.headers["content-type"] == "application/json"
+            assert response.json() == {"status": "ok"}
+            assert (await client.get("/missing")).status_code == 404
+
+    asyncio.run(check_health())
+    assert caplog.messages.count("Application started") == 1
+    assert caplog.messages.count("Application stopped") == 1
+
+
+def test_documentation() -> None:
+    async def check_documentation() -> None:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=create_app()),
+            base_url="http://testserver",
+        ) as client:
+            assert (await client.get("/docs")).status_code == 200
+            assert (await client.get("/redoc")).status_code == 200
+            assert set((await client.get("/openapi.json")).json()["paths"]) == {
+                "/health"
+            }
+
+    asyncio.run(check_documentation())
+
+
+def test_configured_logging_level(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    path = tmp_path / "quiet.toml"
+    path.write_text('[logging]\nlevel = "WARNING"\n', encoding="utf-8")
+    caplog.set_level(logging.DEBUG)
+
+    async def run_lifespan(config_path: Path | None = None) -> None:
+        application = create_app(config_path)
+        async with application.router.lifespan_context(application):
+            pass
+
+    asyncio.run(run_lifespan(path))
+    assert "Application started" not in caplog.messages
+
+    asyncio.run(run_lifespan())
+    assert caplog.messages.count("Application started") == 1
