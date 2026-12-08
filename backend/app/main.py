@@ -1,7 +1,4 @@
-import asyncio
 import logging
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from pathlib import Path
 
 import uvicorn
@@ -10,27 +7,10 @@ from fastapi.responses import JSONResponse
 
 from app.api.router import router
 from app.config import DEFAULT_CONFIG_PATH, AppConfig, load_config
+from app.core.lifecycle import initialize_sensor_runtime, lifespan
 from app.core.state import HatStateStore
 
 logger = logging.getLogger("app")
-
-
-@asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    if _app.state.config.audio.enabled:
-        from audio.service import AudioService
-
-        service = AudioService(_app.state.config.audio)
-        await asyncio.to_thread(service.start)
-        _app.state.audio_service = service
-    logger.info("Application started")
-    try:
-        yield
-    finally:
-        if _app.state.audio_service is not None:
-            await asyncio.to_thread(_app.state.audio_service.stop)
-            _app.state.audio_service = None
-        logger.info("Application stopped")
 
 
 async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
@@ -46,6 +26,7 @@ def _build_app(config: AppConfig) -> FastAPI:
     application.state.config = config
     application.state.audio_service = None
     application.state.hat_store = HatStateStore()
+    initialize_sensor_runtime(application)
     application.include_router(router)
     application.add_exception_handler(Exception, handle_unexpected_error)
     return application

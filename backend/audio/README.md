@@ -24,7 +24,7 @@ OPENBLAS_NUM_THREADS=1 uv run --locked uvicorn app.main:app \
 curl http://localhost:8000/health
 ```
 
-`/health` は従来どおり `{"status":"ok"}` を返す。音声の稼働状況は `audio_service.is_running` とログで確認する。既定の `enabled = false` ではマイクと推論ワーカーは起動しない。標準の Docker 構成もこの設定で稼働する。
+`/health` は従来どおり `{"status":"ok"}` を返す。音声の稼働状況は `GET /audio/status` とログで確認する。既定の `enabled = false` ではマイクと推論ワーカーは起動しない。標準の Docker 構成もこの設定で稼働する。
 
 ## モデルとキャッシュ
 
@@ -52,7 +52,7 @@ ASR と WeSpeaker は音声有効時の初回起動で Hugging Face Hub から�
 
 ## イベント利用と異常時の挙動
 
-`application.state.audio_service` が存在すれば `poll_event()` で1件取得できる。未処理イベントがなければ `None` を返す。キューは取得したイベントを消費する。
+FastAPI 上では音声ブリッジが `AudioService.poll_event()` を呼び、Dispatcher へイベントを発行する。アプリ内の処理では専用キューを購読し、外部クライアントでは `GET /audio/latest` や `WS /ws/audio` を利用する。設定と利用方法は [バックエンド README](../README.md#音声イベント-api) を参照。
 
 - `utterance_id` は発話区間を識別する。`speaker_id` は公開時点の表示ラベルで、F0順の再割り当てで変わる。`cluster_key` は稼働セッション内のクラスタを識別する。
 - `timestamp`、`speech_start_t`、`speech_end_t`、`detected_at` は同一ホストの単調時計（秒）。`timestamp` は `speech_end_t` と同値。`endpoint_delay_ms` は発話終了から区間確定まで、`queue_wait_ms` はASR投入から推論開始まで、`asr_latency_ms` は推論時間、`latency_ms` は発話終了から判定完了まで。

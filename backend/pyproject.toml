@@ -17,6 +17,7 @@ dependencies = [
     "sudachipy>=0.7.0",
     "torch",
     "uvicorn",
+    "websockets>=17.4",
 ]
 
 [dependency-groups]

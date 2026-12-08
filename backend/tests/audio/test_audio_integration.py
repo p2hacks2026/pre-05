@@ -107,13 +107,12 @@ def hardware(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     return SimpleNamespace(mic=mic, worker=worker)
 
 
-def get_event(audio: AudioService) -> AudioEvent:
+def wait_for_events(client: TestClient, count: int) -> None:
     deadline = perf_counter() + 3
     wait = Event()
     while perf_counter() < deadline:
-        result = audio.poll_event()
-        if result is not None:
-            return result
+        if client.get("/audio/status").json()["events_published"] == count:
+            return
         wait.wait(0.01)
     pytest.fail("Audio event was not published")
 
@@ -143,10 +142,15 @@ def test_fastapi_audio_pipeline(
         assert audio.is_running
         with pytest.raises(RuntimeError, match="already running"):
             audio.start()
-        hardware.mic.send([1] * 13 + [0] * 6 + [2] * 13 + [0] * 6)
-        assert client.get("/health").json() == {"status": "ok"}
-        second = get_event(audio)
-        first = get_event(audio)
+        with client.websocket_connect("/ws/audio") as websocket:
+            hardware.mic.send([1] * 13 + [0] * 6 + [2] * 13 + [0] * 6)
+            assert client.get("/health").json() == {"status": "ok"}
+            wait_for_events(client, 2)
+            second_envelope = websocket.receive_json()
+            first_envelope = websocket.receive_json()
+        second = AudioEvent(**second_envelope["payload"])
+        first = AudioEvent(**first_envelope["payload"])
+        assert client.get("/audio/latest").json() == second_envelope
         assert first.utterance_id != second.utterance_id
         assert first.timestamp == first.speech_end_t < second.speech_end_t
         assert first.speech_start_t < first.speech_end_t <= first.detected_at

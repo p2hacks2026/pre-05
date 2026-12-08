@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from app.config import load_config
+from app.config import DispatcherConfig, load_config
 from app.main import create_app
 
 
@@ -22,6 +22,20 @@ def test_config_override(tmp_path: Path) -> None:
     assert config.server.port == 9001
     assert config.logging.level == "DEBUG"
     assert config.coordination.enabled is True
+    assert config.dispatcher == DispatcherConfig()
+
+
+def test_dispatcher_config_override(tmp_path: Path) -> None:
+    path = tmp_path / "dispatcher.toml"
+    path.write_text(
+        "[dispatcher]\nsubscriber_queue_size = 5\n"
+        "[dispatcher.audio_bridge]\npoll_interval_ms = 2\nmax_batch_size = 3\n",
+        encoding="utf-8",
+    )
+    config = load_config(path).dispatcher
+    assert config.subscriber_queue_size == 5
+    assert config.audio_bridge.poll_interval_ms == 2
+    assert config.audio_bridge.max_batch_size == 3
 
 
 def test_default_config_is_independent_of_working_directory(
@@ -47,6 +61,10 @@ def test_missing_config(tmp_path: Path) -> None:
         ('[server]\nport = "8000"', ValidationError),
         ('[logging]\nlevel = "INVALID"', ValidationError),
         ('[coordination]\nenabled = "false"', ValidationError),
+        ("[dispatcher]\nsubscriber_queue_size = 0", ValidationError),
+        ('[dispatcher]\noverflow_policy = "drop_newest"', ValidationError),
+        ("[dispatcher.audio_bridge]\npoll_interval_ms = 0", ValidationError),
+        ("[dispatcher.audio_bridge]\nmax_batch_size = true", ValidationError),
     ],
 )
 def test_invalid_config(tmp_path: Path, contents: str, error: type[Exception]) -> None:

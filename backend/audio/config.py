@@ -95,7 +95,7 @@ class EventConfig(AudioSettings):
 
 
 class DebugConfig(AudioSettings):
-    log_events: bool = True
+    log_events: bool = False
     log_transcription: bool = False
 
 

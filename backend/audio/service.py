@@ -44,6 +44,11 @@ class AudioService:
     def is_running(self) -> bool:
         return self._running.is_set()
 
+    @property
+    def event_queue_dropped(self) -> int:
+        with self._event_lock:
+            return self._events_dropped
+
     def start(self) -> None:
         with self._lifecycle_lock, ExitStack() as setup:
             if self._thread is not None and self._thread.is_alive():
@@ -98,6 +103,7 @@ class AudioService:
                 self._thread.start()
             except Exception:
                 self._running.clear()
+                self._thread = None
                 cleanup.close()
                 raise
             logger.info("Audio service started")
@@ -113,15 +119,14 @@ class AudioService:
 
     def poll_event(self) -> AudioEvent | None:
         with self._event_lock:
-            if self._events:
-                event = self._events.popleft()
-                logger.debug(
-                    "Audio event %s queue residence %.1fms",
-                    event.utterance_id,
-                    (perf_counter() - event.detected_at) * 1000,
-                )
-                return event
-        return None
+            event = self._events.popleft() if self._events else None
+        if event is not None:
+            logger.debug(
+                "Audio event %s queue residence %.1fms",
+                event.utterance_id,
+                (perf_counter() - event.detected_at) * 1000,
+            )
+        return event
 
     def _run(
         self,

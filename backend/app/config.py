@@ -28,6 +28,21 @@ class CoordinationConfig(BaseModel):
     enabled: bool = False
 
 
+class AudioBridgeConfig(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    poll_interval_ms: int = Field(default=10, gt=0)
+    max_batch_size: int = Field(default=32, gt=0)
+
+
+class DispatcherConfig(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    subscriber_queue_size: int = Field(default=64, gt=0)
+    overflow_policy: Literal["drop_oldest"] = "drop_oldest"
+    audio_bridge: AudioBridgeConfig = Field(default_factory=AudioBridgeConfig)
+
+
 class AppConfig(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
@@ -35,6 +50,7 @@ class AppConfig(BaseModel):
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
     coordination: CoordinationConfig = Field(default_factory=CoordinationConfig)
     audio: AudioConfig = Field(default_factory=AudioConfig)
+    dispatcher: DispatcherConfig = Field(default_factory=DispatcherConfig)
 
 
 def load_config(path: Path) -> AppConfig:
