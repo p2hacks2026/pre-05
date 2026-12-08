@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -16,10 +17,19 @@ logger = logging.getLogger("app")
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    if _app.state.config.audio.enabled:
+        from audio.service import AudioService
+
+        service = AudioService(_app.state.config.audio)
+        await asyncio.to_thread(service.start)
+        _app.state.audio_service = service
     logger.info("Application started")
     try:
         yield
     finally:
+        if _app.state.audio_service is not None:
+            await asyncio.to_thread(_app.state.audio_service.stop)
+            _app.state.audio_service = None
         logger.info("Application stopped")
 
 
@@ -34,6 +44,7 @@ def _build_app(config: AppConfig) -> FastAPI:
 
     application = FastAPI(lifespan=lifespan)
     application.state.config = config
+    application.state.audio_service = None
     application.state.hat_store = HatStateStore()
     application.include_router(router)
     application.add_exception_handler(Exception, handle_unexpected_error)

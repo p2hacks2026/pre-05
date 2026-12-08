@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from audio.config import AudioConfig
+
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[1] / "config.toml"
 
 
@@ -32,6 +34,7 @@ class AppConfig(BaseModel):
     server: ServerConfig = Field(default_factory=ServerConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
     coordination: CoordinationConfig = Field(default_factory=CoordinationConfig)
+    audio: AudioConfig = Field(default_factory=AudioConfig)
 
 
 def load_config(path: Path) -> AppConfig:
