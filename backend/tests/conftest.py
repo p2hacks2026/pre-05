@@ -37,7 +37,9 @@ class FakeAudioService:
         except Empty:
             return None
 
-    def send(self, event_id: str, *, end: float | None = None) -> AudioEvent:
+    def send(
+        self, event_id: str, *, end: float | None = None, turn_score: float = 0.8
+    ) -> AudioEvent:
         now = perf_counter()
         occurred_at = now if end is None else end
         event = AudioEvent(
@@ -50,7 +52,7 @@ class FakeAudioService:
             cluster_key="c1",
             text="こんにちは",
             features=("noun_end",),
-            turn_score=0.8,
+            turn_score=turn_score,
             is_turn_candidate=True,
             is_valid=True,
             is_backchannel=False,

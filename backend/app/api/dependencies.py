@@ -7,6 +7,7 @@ from app.core.dispatcher import EventDispatcher
 from app.core.events import SensorSource
 from app.core.sensor_state import AUDIO_SENSOR_ID, SensorState, SensorStateStore
 from app.core.state import HatStateStore
+from app.transport.websocket import ControlTransport
 
 
 def get_hat_store(request: Request) -> HatStateStore:
@@ -15,6 +16,10 @@ def get_hat_store(request: Request) -> HatStateStore:
 
 async def get_event_dispatcher(connection: HTTPConnection) -> EventDispatcher:
     return cast(EventDispatcher, connection.app.state.dispatcher)
+
+
+async def get_control_transport(connection: HTTPConnection) -> ControlTransport | None:
+    return cast(ControlTransport | None, connection.app.state.control_transport)
 
 
 async def get_audio_state(connection: HTTPConnection) -> SensorState:
