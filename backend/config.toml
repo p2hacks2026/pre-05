@@ -9,7 +9,7 @@ level = "INFO"
 enabled = false
 
 [audio]
-enabled = true
+enabled = false
 sample_rate = 16000
 channels = 1
 
