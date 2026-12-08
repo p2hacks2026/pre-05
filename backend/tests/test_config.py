@@ -23,6 +23,9 @@ def test_config_override(tmp_path: Path) -> None:
     assert config.logging.level == "DEBUG"
     assert config.coordination.enabled is True
     assert config.dispatcher == DispatcherConfig()
+    assert not config.fusion.enabled
+    assert not config.decision.enabled
+    assert not config.control.enabled
 
 
 def test_dispatcher_config_override(tmp_path: Path) -> None:
@@ -65,6 +68,12 @@ def test_missing_config(tmp_path: Path) -> None:
         ('[dispatcher]\noverflow_policy = "drop_newest"', ValidationError),
         ("[dispatcher.audio_bridge]\npoll_interval_ms = 0", ValidationError),
         ("[dispatcher.audio_bridge]\nmax_batch_size = true", ValidationError),
+        ("[fusion]\nenabled = 1", ValidationError),
+        ("[decision]\nturn_score_threshold = 1.01", ValidationError),
+        ("[decision]\nturn_score_threshold = nan", ValidationError),
+        ("[decision]\ncooldown_ms = -1", ValidationError),
+        ('[control]\ntarget_hat_id = ""', ValidationError),
+        ('[control]\ntarget_hat_id = "a/b"', ValidationError),
     ],
 )
 def test_invalid_config(tmp_path: Path, contents: str, error: type[Exception]) -> None:

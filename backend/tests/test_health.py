@@ -6,9 +6,18 @@ import httpx
 import pytest
 
 from app.main import create_app
+from audio import service
+from audio.config import AudioConfig
+from audio.service import AudioService
 
 
-def test_health_without_devices(caplog: pytest.LogCaptureFixture) -> None:
+def test_health_without_devices(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unexpected(_config: AudioConfig) -> AudioService:
+        pytest.fail("Default configuration must skip audio initialization")
+
+    monkeypatch.setattr(service, "AudioService", unexpected)
     caplog.set_level(logging.INFO)
     application = create_app()
     assert application.state.hat_store.list_all() == []

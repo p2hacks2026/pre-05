@@ -25,6 +25,7 @@ def _build_app(config: AppConfig) -> FastAPI:
     application = FastAPI(lifespan=lifespan)
     application.state.config = config
     application.state.audio_service = None
+    application.state.control_transport = None
     application.state.hat_store = HatStateStore()
     initialize_sensor_runtime(application)
     application.include_router(router)

@@ -78,3 +78,15 @@ overflow_policy = "drop_oldest"
 [dispatcher.audio_bridge]
 poll_interval_ms = 10
 max_batch_size = 32
+
+[fusion]
+enabled = false
+
+[decision]
+enabled = false
+turn_score_threshold = 0.7
+cooldown_ms = 3000
+
+[control]
+enabled = false
+target_hat_id = "hat-01"
