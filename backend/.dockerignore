@@ -1,5 +1,7 @@
 *
 !app/
 !app/**/*.py
+!audio/
+!audio/**/*.py
 !pyproject.toml
 !uv.lock

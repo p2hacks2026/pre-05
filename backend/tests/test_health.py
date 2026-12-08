@@ -41,7 +41,9 @@ def test_documentation() -> None:
             assert (await client.get("/docs")).status_code == 200
             assert (await client.get("/redoc")).status_code == 200
             assert set((await client.get("/openapi.json")).json()["paths"]) == {
-                "/health"
+                "/health",
+                "/audio/status",
+                "/audio/latest",
             }
 
     asyncio.run(check_documentation())
