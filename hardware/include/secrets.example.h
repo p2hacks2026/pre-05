@@ -4,4 +4,4 @@
 
 #define WIFI_SSID     "YOUR_WIFI_SSID"
 #define WIFI_PASSWORD "YOUR_WIFI_PASSWORD"
-#define BACKEND_HOST  "192.168.0.100"   // バックエンドPCのIP
+#define BACKEND_HOST  "10.42.0.1"   // 実機試験に使うエッジPCのAP側IP
