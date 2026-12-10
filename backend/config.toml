@@ -9,7 +9,7 @@ level = "INFO"
 enabled = false
 
 [audio]
-enabled = false
+enabled = true
 sample_rate = 16000
 channels = 1
 
@@ -68,8 +68,8 @@ filler = -0.60
 queue_size = 64
 
 [audio.debug]
-log_events = false
-log_transcription = false
+log_events = true
+log_transcription = true
 
 [dispatcher]
 subscriber_queue_size = 64
@@ -80,13 +80,13 @@ poll_interval_ms = 10
 max_batch_size = 32
 
 [fusion]
-enabled = false
+enabled = true
 
 [decision]
-enabled = false
+enabled = true
 turn_score_threshold = 0.7
-cooldown_ms = 3000
+cooldown_ms = 30000
 
 [control]
-enabled = false
+enabled = true
 target_hat_id = "hat-01"

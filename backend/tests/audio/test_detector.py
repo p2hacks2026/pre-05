@@ -9,6 +9,7 @@ from audio.turn_taking.models import (
     FEATURE_CONTINUATION,
     FEATURE_FINAL_PARTICLE,
     FEATURE_POLITE_END,
+    FEATURE_QUESTION,
     Utterance,
 )
 
@@ -81,3 +82,25 @@ def test_invalid_asr_result_is_not_candidate(detector: TurnTakingDetector) -> No
     res = detector.detect(_utt("明日行きます", is_valid=False))
     assert res.utterance.is_valid is False
     assert res.is_turn_candidate is False
+
+
+@pytest.mark.parametrize(
+    "text", ["どなたが担当なの", "どちらにするの", "どっちが先なの"]
+)
+def test_dictionary_question_below_candidate_threshold(
+    detector: TurnTakingDetector, text: str
+) -> None:
+    result = detector.detect(_utt(text))
+    assert FEATURE_QUESTION in result.classification.features
+    assert result.score == pytest.approx(0.50)
+    assert not result.is_turn_candidate
+
+
+@pytest.mark.parametrize("text", ["ふうん", "へー", "へえ", "へぇ", "へえー"])
+def test_dictionary_backchannel_is_not_a_candidate(
+    detector: TurnTakingDetector, text: str
+) -> None:
+    result = detector.detect(_utt(text))
+    assert result.classification.is_backchannel
+    assert result.score == 0.0
+    assert not result.is_turn_candidate

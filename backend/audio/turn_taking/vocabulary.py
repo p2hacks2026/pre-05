@@ -6,6 +6,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_VOCABULARY_PATH = Path(__file__).with_suffix(".toml")
 REQUIRED_CATEGORIES = (
     "final_particle_surfaces",
+    "colloquial_final_particle_surfaces",
     "question_particles",
     "interrogative_words",
     "clause_conjunction_surfaces",
@@ -26,6 +27,15 @@ def load_vocabulary(
         if not isinstance(categories, dict):
             raise ValueError("[vocabulary] table is required")
 
+        unknown_tables = data.keys() - {"vocabulary"}
+        if unknown_tables:
+            raise ValueError(f"Unknown top-level keys: {sorted(unknown_tables)}")
+        unknown_categories = categories.keys() - set(REQUIRED_CATEGORIES)
+        if unknown_categories:
+            raise ValueError(
+                f"Unknown vocabulary categories: {sorted(unknown_categories)}"
+            )
+
         vocabulary: dict[str, frozenset[str]] = {}
         for category in REQUIRED_CATEGORIES:
             if category not in categories:
@@ -36,6 +46,10 @@ def load_vocabulary(
             ):
                 raise ValueError(
                     f"vocabulary.{category} must be an array of nonblank strings"
+                )
+            if any(term != term.strip() for term in terms):
+                raise ValueError(
+                    f"vocabulary.{category} contains surrounding whitespace"
                 )
             unique_terms = frozenset(terms)
             if len(unique_terms) != len(terms):

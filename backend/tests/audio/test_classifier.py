@@ -217,25 +217,42 @@ def test_leading_filler_or_backchannel_does_not_mask_predicate(
     assert res2.is_backchannel is False
 
 
-@pytest.mark.parametrize("text", ["どなたが担当なの", "何方が担当なの"])
-def test_added_interrogative_words(text: str) -> None:
-    result = UtteranceClassifier().classify(MorphologicalAnalyzer().analyze(text))
+@pytest.mark.parametrize(
+    "text", ["どなたが担当なの", "何方が担当なの", "どちらにするの", "どっちが先なの"]
+)
+def test_added_interrogative_words(
+    text: str, analyzer: MorphologicalAnalyzer, classifier: UtteranceClassifier
+) -> None:
+    result = classifier.classify(analyzer.analyze(text))
 
     assert FEATURE_QUESTION in result.features
 
 
-@pytest.mark.parametrize("text", ["ふうん", "へえ"])
-def test_added_backchannel_spellings(text: str) -> None:
-    result = UtteranceClassifier().classify(MorphologicalAnalyzer().analyze(text))
+@pytest.mark.parametrize("text", ["ふうん", "へー", "へえ", "へぇ", "へえー"])
+def test_added_backchannel_spellings(
+    text: str, analyzer: MorphologicalAnalyzer, classifier: UtteranceClassifier
+) -> None:
+    result = classifier.classify(analyzer.analyze(text))
 
     assert result.is_backchannel
 
 
 @pytest.mark.parametrize(
-    "text", ["どなたでも参加できます", "ふうんと言った", "へえと言った", "布団を干す"]
+    "text", ["みんなで参加できるの", "ふうんと言った", "へえと言った", "布団を干す"]
 )
-def test_added_vocabulary_does_not_match_outside_its_context(text: str) -> None:
-    result = UtteranceClassifier().classify(MorphologicalAnalyzer().analyze(text))
+def test_added_vocabulary_does_not_match_outside_its_context(
+    text: str, analyzer: MorphologicalAnalyzer, classifier: UtteranceClassifier
+) -> None:
+    result = classifier.classify(analyzer.analyze(text))
 
     assert FEATURE_QUESTION not in result.features
     assert not result.is_backchannel
+
+
+@pytest.mark.parametrize(
+    "text", ["どなたでも参加できるの", "どなたが来たのかわからないの"]
+)
+def test_explanatory_no_is_a_known_question_false_positive(
+    text: str, analyzer: MorphologicalAnalyzer, classifier: UtteranceClassifier
+) -> None:
+    assert FEATURE_QUESTION in classifier.classify(analyzer.analyze(text)).features

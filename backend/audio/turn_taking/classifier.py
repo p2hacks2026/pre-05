@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
+from threading import Lock
+
 from .models import (
     ALL_FEATURES,
     FEATURE_ADJECTIVE_END,
@@ -19,101 +22,16 @@ from .models import (
 )
 from .vocabulary import load_vocabulary
 
-_VOCABULARY = load_vocabulary()
-FINAL_PARTICLE_SURFACES: frozenset[str] = _VOCABULARY["final_particle_surfaces"]
-QUESTION_PARTICLES: frozenset[str] = _VOCABULARY["question_particles"]
-INTERROGATIVE_WORDS: frozenset[str] = _VOCABULARY["interrogative_words"]
-CLAUSE_CONJUNCTION_SURFACES: frozenset[str] = _VOCABULARY["clause_conjunction_surfaces"]
-BACKCHANNEL_SURFACES: frozenset[str] = _VOCABULARY["backchannel_surfaces"]
-BACKCHANNEL_NORMALIZED: frozenset[str] = _VOCABULARY["backchannel_normalized"]
-FILLER_SURFACES: frozenset[str] = _VOCABULARY["filler_surfaces"]
-FILLER_NORMALIZED: frozenset[str] = _VOCABULARY["filler_normalized"]
+_default_vocabulary: dict[str, frozenset[str]] | None = None
+_vocabulary_lock = Lock()
 
 
-def _is_filler_token(tok: TokenInfo) -> bool:
-    if tok.pos == "感動詞" and tok.pos_detail1 == "フィラー":
-        return True
-    if tok.surface in FILLER_SURFACES:
-        return True
-    if tok.pos == "感動詞" and tok.normalized_form in FILLER_NORMALIZED:
-        return True
-    return False
-
-
-def _is_backchannel_token(tok: TokenInfo) -> bool:
-    if tok.surface in BACKCHANNEL_SURFACES:
-        return True
-    if tok.normalized_form in BACKCHANNEL_NORMALIZED and tok.pos in ("感動詞", "副詞"):
-        return True
-    return False
-
-
-def _classify_filler_and_backchannel_span(
-    tokens: list[TokenInfo],
-) -> tuple[bool, bool]:
-    """発話全体がフィラーのみ、または相づち（＋フィラー）のみかを判定する。
-
-    SudachiPy が「えーと、あのー」を ('えー', フィラー) + ('と', 格助詞) に
-    分割するケースにも対応する。
-    """
-    if not tokens:
-        return False, False
-
-    has_filler = False
-    has_backchannel = False
-    idx = 0
-    n = len(tokens)
-    while idx < n:
-        tok = tokens[idx]
-        # 「えー」+「と」のような分割フィラーをまとめる
-        if (
-            _is_filler_token(tok)
-            and idx + 1 < n
-            and tokens[idx + 1].surface == "と"
-            and tokens[idx + 1].pos == "助詞"
-            and tok.surface in ("えー", "え", "えっ")
-        ):
-            has_filler = True
-            idx += 2
-            continue
-
-        if _is_filler_token(tok):
-            has_filler = True
-            idx += 1
-            continue
-
-        if _is_backchannel_token(tok):
-            has_backchannel = True
-            idx += 1
-            continue
-
-        # 相づち・フィラー以外の語が含まれる
-        return False, False
-
-    if has_backchannel:
-        return True, False
-    if has_filler:
-        return False, True
-    return False, False
-
-
-def _is_final_particle(tok: TokenInfo) -> bool:
-    if tok.pos == "助詞" and tok.pos_detail1 == "終助詞":
-        return True
-    if tok.pos == "助詞" and (
-        tok.surface in FINAL_PARTICLE_SURFACES
-        or tok.normalized_form in FINAL_PARTICLE_SURFACES
-    ):
-        # 格助詞の「から」「で」等は終助詞扱いしない
-        if tok.pos_detail1 in ("終助詞", "間投助詞", "副助詞"):
-            return True
-    # 口語的な長音伸長（例: 「ねー」「よー」「なー」が感動詞扱いになる場合の保険）
-    if tok.surface in {"ねー", "ねえ", "よー", "なあ", "なー", "よね"} and tok.pos in (
-        "助詞",
-        "感動詞",
-    ):
-        return True
-    return False
+def _get_default_vocabulary() -> Mapping[str, frozenset[str]]:
+    global _default_vocabulary
+    with _vocabulary_lock:
+        if _default_vocabulary is None:
+            _default_vocabulary = load_vocabulary()
+        return _default_vocabulary
 
 
 def _is_polite_auxiliary(tok: TokenInfo) -> bool:
@@ -121,17 +39,6 @@ def _is_polite_auxiliary(tok: TokenInfo) -> bool:
         tok.conjugation_type in ("助動詞-マス", "助動詞-デス")
         or tok.dictionary_form in ("ます", "です")
     )
-
-
-def _has_interrogative_word(tokens: list[TokenInfo]) -> bool:
-    for tok in tokens:
-        if (
-            tok.surface in INTERROGATIVE_WORDS
-            or tok.dictionary_form in INTERROGATIVE_WORDS
-            or tok.normalized_form in INTERROGATIVE_WORDS
-        ):
-            return True
-    return False
 
 
 def _extract_predicate_or_noun_features(
@@ -171,6 +78,113 @@ def _extract_predicate_or_noun_features(
 class UtteranceClassifier:
     """形態素解析結果から発話末尾の言語的特徴をマルチラベル分類する"""
 
+    def __init__(
+        self, *, vocabulary: Mapping[str, frozenset[str]] | None = None
+    ) -> None:
+        self._vocabulary = (
+            _get_default_vocabulary() if vocabulary is None else dict(vocabulary)
+        )
+
+    def _is_filler_token(self, tok: TokenInfo) -> bool:
+        if tok.pos == "感動詞" and tok.pos_detail1 == "フィラー":
+            return True
+        if tok.surface in self._vocabulary["filler_surfaces"]:
+            return True
+        if (
+            tok.pos == "感動詞"
+            and tok.normalized_form in self._vocabulary["filler_normalized"]
+        ):
+            return True
+        return False
+
+    def _is_backchannel_token(self, tok: TokenInfo) -> bool:
+        if tok.surface in self._vocabulary["backchannel_surfaces"]:
+            return True
+        if tok.normalized_form in self._vocabulary[
+            "backchannel_normalized"
+        ] and tok.pos in ("感動詞", "副詞"):
+            return True
+        return False
+
+    def _classify_filler_and_backchannel_span(
+        self,
+        tokens: list[TokenInfo],
+    ) -> tuple[bool, bool]:
+        """発話全体がフィラーのみ、または相づち（＋フィラー）のみかを判定する。
+
+        SudachiPy が「えーと、あのー」を ('えー', フィラー) + ('と', 格助詞) に
+        分割するケースにも対応する。
+        """
+        if not tokens:
+            return False, False
+
+        has_filler = False
+        has_backchannel = False
+        idx = 0
+        n = len(tokens)
+        while idx < n:
+            tok = tokens[idx]
+            # 「えー」+「と」のような分割フィラーをまとめる
+            if (
+                self._is_filler_token(tok)
+                and idx + 1 < n
+                and tokens[idx + 1].surface == "と"
+                and tokens[idx + 1].pos == "助詞"
+                and tok.surface in ("えー", "え", "えっ")
+            ):
+                has_filler = True
+                idx += 2
+                continue
+
+            if self._is_filler_token(tok):
+                has_filler = True
+                idx += 1
+                continue
+
+            if self._is_backchannel_token(tok):
+                has_backchannel = True
+                idx += 1
+                continue
+
+            # 相づち・フィラー以外の語が含まれる
+            return False, False
+
+        if has_backchannel:
+            return True, False
+        if has_filler:
+            return False, True
+        return False, False
+
+    def _is_final_particle(self, tok: TokenInfo) -> bool:
+        if tok.pos == "助詞" and tok.pos_detail1 == "終助詞":
+            return True
+        if tok.pos == "助詞" and (
+            tok.surface in self._vocabulary["final_particle_surfaces"]
+            or tok.normalized_form in self._vocabulary["final_particle_surfaces"]
+        ):
+            # 格助詞の「から」「で」等は終助詞扱いしない
+            if tok.pos_detail1 in ("終助詞", "間投助詞", "副助詞"):
+                return True
+        # 口語的な長音伸長（例: 「ねー」「よー」「なー」が感動詞扱いになる場合の保険）
+        if tok.surface in self._vocabulary[
+            "colloquial_final_particle_surfaces"
+        ] and tok.pos in (
+            "助詞",
+            "感動詞",
+        ):
+            return True
+        return False
+
+    def _has_interrogative_word(self, tokens: list[TokenInfo]) -> bool:
+        for tok in tokens:
+            if (
+                tok.surface in self._vocabulary["interrogative_words"]
+                or tok.dictionary_form in self._vocabulary["interrogative_words"]
+                or tok.normalized_form in self._vocabulary["interrogative_words"]
+            ):
+                return True
+        return False
+
     def classify(self, analysis: AnalysisResult) -> ClassificationResult:
         tokens = analysis.meaningful_tokens
         if not tokens:
@@ -189,8 +203,8 @@ class UtteranceClassifier:
         last_conjugation = last_tok.conjugation_form
 
         # 1. 発話全体が相づち／フィラーの場合
-        is_whole_backchannel, is_whole_filler = _classify_filler_and_backchannel_span(
-            tokens
+        is_whole_backchannel, is_whole_filler = (
+            self._classify_filler_and_backchannel_span(tokens)
         )
         if is_whole_backchannel:
             features_list = [FEATURE_BACKCHANNEL]
@@ -219,9 +233,9 @@ class UtteranceClassifier:
         is_filler = False
 
         # 末尾がフィラーで途切れている場合（例: 「それは、えーと」）
-        if _is_filler_token(last_tok) or (
+        if self._is_filler_token(last_tok) or (
             len(tokens) >= 2
-            and _is_filler_token(tokens[-2])
+            and self._is_filler_token(tokens[-2])
             and last_tok.surface == "と"
             and last_tok.pos == "助詞"
             and tokens[-2].surface in ("えー", "え", "えっ")
@@ -236,7 +250,7 @@ class UtteranceClassifier:
         # 3. 末尾の終助詞（連続出現を含む）を抽出
         trailing_particles: list[TokenInfo] = []
         core_end = len(tokens)
-        while core_end > 0 and _is_final_particle(tokens[core_end - 1]):
+        while core_end > 0 and self._is_final_particle(tokens[core_end - 1]):
             trailing_particles.append(tokens[core_end - 1])
             core_end -= 1
         trailing_particles.reverse()
@@ -246,12 +260,13 @@ class UtteranceClassifier:
             last_particle = trailing_particles[-1]
             # 「か」「かい」「っけ」で終わる場合は疑問表現
             if (
-                last_particle.surface in QUESTION_PARTICLES
-                or last_particle.normalized_form in QUESTION_PARTICLES
+                last_particle.surface in self._vocabulary["question_particles"]
+                or last_particle.normalized_form
+                in self._vocabulary["question_particles"]
             ):
                 features.add(FEATURE_QUESTION)
             # 疑問詞＋終助詞「の」も疑問表現（例: 「どうするの」）
-            elif last_particle.surface == "の" and _has_interrogative_word(
+            elif last_particle.surface == "の" and self._has_interrogative_word(
                 tokens[:core_end]
             ):
                 features.add(FEATURE_QUESTION)
@@ -308,8 +323,9 @@ class UtteranceClassifier:
                 features.add(FEATURE_CONTINUATION)
                 is_continuation = True
                 if (
-                    c_last.surface in CLAUSE_CONJUNCTION_SURFACES
-                    or c_last.normalized_form in CLAUSE_CONJUNCTION_SURFACES
+                    c_last.surface in self._vocabulary["clause_conjunction_surfaces"]
+                    or c_last.normalized_form
+                    in self._vocabulary["clause_conjunction_surfaces"]
                 ):
                     inspect_tokens_for_predicate = core_tokens[:-1]
                 else:

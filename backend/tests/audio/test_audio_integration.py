@@ -196,3 +196,28 @@ def test_microphone_drops_frames_without_blocking() -> None:
     assert mic.dropped == 1
     mic._callback(bytes(FRAME_SAMPLES * 2), FRAME_SAMPLES, timing, status)
     assert mic.frames.get_nowait().sequence == 3
+
+
+def test_vocabulary_failure_only_affects_enabled_turn_taking(
+    monkeypatch: pytest.MonkeyPatch, hardware: SimpleNamespace
+) -> None:
+    from audio.turn_taking import classifier
+
+    monkeypatch.setattr(classifier, "_default_vocabulary", None)
+
+    def missing() -> dict[str, frozenset[str]]:
+        raise FileNotFoundError("missing vocabulary")
+
+    monkeypatch.setattr(classifier, "load_vocabulary", missing)
+    audio = AudioService(
+        AudioConfig.model_validate({"turn_taking": {"enabled": False}})
+    )
+    audio.start()
+    assert audio.is_running
+    audio.stop()
+
+    hardware.worker.closed = False
+    audio = AudioService(AudioConfig())
+    with pytest.raises(FileNotFoundError, match="missing vocabulary"):
+        audio.start()
+    assert hardware.worker.closed and not audio.is_running

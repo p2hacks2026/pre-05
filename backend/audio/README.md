@@ -63,29 +63,111 @@ FastAPI 上では音声ブリッジが `AudioService.poll_event()` を呼び、D
 
 ## 語彙辞書（v1.01）
 
-`backend/audio/turn_taking/vocabulary.toml` の `[vocabulary]` に、分類器が参照する8カテゴリを定義します。各キーの値は空白だけの要素や重複のない文字列配列です。同じ語を複数カテゴリに登録できます。
+`audio/turn_taking/vocabulary.toml` の `[vocabulary]` に9カテゴリを定義します。全カテゴリが必須で、値は文字列配列です。空配列とカテゴリをまたぐ同じ語の登録が可能です。同一カテゴリ内の重複、空文字、前後空白、未知のキーはエラーになります。
 
-- `final_particle_surfaces`・`question_particles`・`clause_conjunction_surfaces` は終助詞、疑問の終助詞、継続表現を定義します。
-- `interrogative_words` は疑問詞を定義します。既存の規則はトークンの表層形・辞書形・正規化形を照合し、発話末の終助詞「の」と組み合わせます。
-- `backchannel_surfaces`・`backchannel_normalized`・`filler_surfaces`・`filler_normalized` は相づちとフィラーの表層形・正規化形を定義します。
+- `final_particle_surfaces` と `colloquial_final_particle_surfaces` は品詞による終助詞判定を補います。後者は「ねえ」など口語表現の表層形を照合します。両方に登録された語の辞書による検出を外すときは、両方を確認してください。
+- `question_particles` と `interrogative_words` は疑問の終助詞と疑問詞です。疑問詞は表層形、辞書形、正規化形を照合し、文末の終助詞「の」と組み合わせます。`clause_conjunction_surfaces` は継続表現の判定に使います。
+- `backchannel_surfaces`、`backchannel_normalized`、`filler_surfaces`、`filler_normalized` は相づちとフィラーの表層形と正規化形です。
 
-語彙の追加・削除は該当する配列を編集し、バックエンドを再起動して反映します。Docker では辞書を音声モジュールと一緒に同梱するため、編集後にイメージを再ビルドします。分類器を読み込む起動時にプロセスごとに一度検証し、原因とパスをログに出すとともに、不在・読み取り失敗・構文エラー・必須キー欠落・型不正・空白だけの語・カテゴリ内重複があれば起動を中断します。
+追加する語が既定の Sudachi SplitMode C で単一トークンになることを確認してください。複数トークンに分かれる「どう思う」などは配列への追加では検出できません。Sudachi 自身が終助詞・フィラーと解析する語は、辞書から削除しても品詞判定で検出されます。
 
-| 追加語彙 | 分類と理由 | 想定される誤検知 |
+辞書はターンテイキング有効時の分類器初期化でプロセスごとに一度読み込みます。不在、読み取り失敗、構文エラー、必須キー欠落、型不正などがあればパスと原因をログに記録し、起動を中断します。編集を反映するにはバックエンドを再起動します。Docker では辞書をイメージに同梱するため再ビルドも必要です。
+
+| 語彙 | 変更理由 | 検出上の注意 |
 | --- | --- | --- |
-| どなた、何方 | 疑問詞。担当者などを尋ねる丁寧な表現とその漢字表記を拾う | 引用や不定表現でも、既存の疑問判定条件を満たすと疑問扱いになる。漢字表記は別の読みを含む |
-| ふうん、へえ | 相づち。「ふーん」「へー」の長音の表記揺れを拾う | 驚きや聞き返しの単独発話も相づち扱いになる場合がある |
+| どなた、何方、どちら、どっち | 人や選択肢を尋ねる表記を拾う | 不定表現や埋め込み節も文末の「の」で疑問扱いになる場合がある |
+| ふうん、へえ | 単独の相づちを拾う。「へえ」は「へー」「へぇ」「へえー」と同じ正規化形 | 驚きや聞き返しの単独発話も相づち扱いになる場合がある |
 
-### 比較結果
+### 比較実験
 
-疑問・相づちの陽性6件と陰性6件を手作業で用意し、同じ Sudachi 解析結果を各分類器に渡しました。検知件数は疑問または発話全体が相づちに分類された件数です。
+陽性ラベルは発話全体が疑問または相づちの例です。予測陽性は分類器が `QUESTION` を付けるか、発話全体を相づちに分類した例です。候補件数は検出器の既定閾値による別の集計です。
 
-| 条件 | 検知件数 | TP / FP / FN | Precision | Recall | F1 | 分類時間（µs/発話） |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| A v1.0 | 2 | 2 / 0 / 4 | 1.00 | 0.33 | 0.50 | 2.48 |
-| B 辞書外部化のみ | 2 | 2 / 0 / 4 | 1.00 | 0.33 | 0.50 | 2.32 |
-| C 辞書外部化と語彙拡充 | 6 | 6 / 0 / 0 | 1.00 | 1.00 | 1.00 | 1.99 |
+リポジトリルートで、依存関係を同期済みの環境から以下を実行してください。Python と Sudachi のバージョンを揃え、分類時間は事前に解析した全例を1,000周する計測の5試行中央値を使います。
 
-分類時間は形態素解析後の12件を3,000回ずつ3試行した最短の平均です。テキスト例の小規模な回帰確認であり、実会話での精度や速度差は評価できません。共通のラベル付き音声がなく、実音声の E2E 応答時間とクールダウン適用後の制御コマンド件数の比較は未実施です。
+```bash
+backend/.venv/bin/python - <<'PYTHON'
+from pathlib import Path
+from subprocess import check_output
+from tempfile import TemporaryDirectory
+from io import BytesIO
+import os
+import subprocess
+import sys
+import tarfile
 
-リポジトリ標準設定を使用した一時コピーで全テストを実行し、A は171件、B は181件、C は189件が成功しました。音声イベントの配信はマイク・ASR の代替実装を使う統合テストで、ESP32 向けのコマンド送信とクールダウンは WebSocket の統合テストで確認しました。
+cases = {
+    True: [
+        "誰が担当なの", "本当ですか", "どなたが担当なの", "何方に連絡するの",
+        "どちらにするの", "どっちが先なの", "どちらを選ぶの", "どっちを使うの",
+        "うん", "なるほど", "ふうん", "へー", "へえ", "へぇ", "へえー",
+    ],
+    False: [
+        "みんなで参加できるの", "どなたでも参加できるの",
+        "どなたが来たのかわからないの", "ふうんと言った",
+        "へえ、資料を見ました", "それで", "えーと",
+    ],
+}
+runner = """
+from importlib.metadata import version
+from statistics import median
+from timeit import repeat
+from audio.turn_taking.config import TurnConfig
+from audio.turn_taking.detector import TurnTakingDetector
+from audio.turn_taking.models import FEATURE_QUESTION, Utterance
+
+detector = TurnTakingDetector(TurnConfig())
+tp = fp = fn = candidates = 0
+analyses = []
+for label, texts in cases.items():
+    for text in texts:
+        result = detector.detect(Utterance(text, None, None, 0, 1, text, "test", True))
+        classification = result.classification
+        positive = FEATURE_QUESTION in classification.features or classification.is_backchannel
+        tp += label and positive
+        fp += not label and positive
+        fn += label and not positive
+        candidates += result.is_turn_candidate
+        analyses.append(result.analysis)
+        print(repr(text), label, positive, result.score, result.is_turn_candidate)
+
+def classify_all():
+    for analysis in analyses:
+        detector.classifier.classify(analysis)
+
+timing = median(repeat(classify_all, number=1000, repeat=5)) * 1e3 / len(analyses)
+print("Sudachi:", version("sudachipy"), version("sudachidict-core"))
+print(f"検知={tp + fp} TP/FP/FN={tp}/{fp}/{fn} "
+      f"Precision={tp/(tp+fp):.3f} Recall={tp/(tp+fn):.3f} "
+      f"F1={2*tp/(2*tp+fp+fn):.3f} 候補={candidates} µs/発話={timing:.2f}")
+"""
+with TemporaryDirectory() as temp:
+    for ref in ("ba93201", "91b5f70", None):
+        if ref:
+            destination = Path(temp) / ref
+            archive = check_output(["git", "archive", ref, "backend/audio"])
+            with tarfile.open(fileobj=BytesIO(archive)) as contents:
+                contents.extractall(destination, filter="data")
+            backend = destination / "backend"
+        else:
+            backend = Path("backend").resolve()
+        print(ref or "修正後", flush=True)
+        subprocess.run(
+            [sys.executable, "-c", f"cases = {cases!r}\n" + runner],
+            cwd=backend,
+            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+            check=True,
+        )
+PYTHON
+```
+
+Python 3.13.13、SudachiPy 0.7.0、sudachidict-core 20261015 での実測結果です。
+
+| 条件 | 検知 | TP / FP / FN | Precision | Recall | F1 | ターン終了候補 | 分類時間（µs/発話） |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A v1.0 | 5 | 5 / 0 / 10 | 1.000 | 0.333 | 0.500 | 3 | 3.66 |
+| B 辞書外部化のみ | 5 | 5 / 0 / 10 | 1.000 | 0.333 | 0.500 | 3 | 3.54 |
+| C 修正後 | 15 | 13 / 2 / 2 | 0.867 | 0.867 | 0.867 | 3 | 1.67 |
+
+修正後の偽陽性は「どなたでも参加できるの」と「どなたが来たのかわからないの」です。偽陰性の「どちらを選ぶの」と「どっちを使うの」では、Sudachi が末尾の「の」を準体助詞と解析します。追加疑問詞で特徴が付いた例のスコアは 0.50 で、検出器の既定閾値 0.60 を下回りました。分類時間はこの合成テキストによる計測値です。共通のラベル付き音声と ESP32 実機がないため、実音声の応答時間とクールダウン適用後の制御コマンド件数の比較は未実施です。
+
+標準設定を配置した検証用コピーでは、音声イベント配信、WebSocket 制御、クールダウンを含む全211テストが成功しました。Docker イメージのビルドとスモークテストは、Docker デーモンに接続できなかったため未実施です。
