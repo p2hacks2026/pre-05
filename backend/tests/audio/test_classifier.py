@@ -215,3 +215,27 @@ def test_leading_filler_or_backchannel_does_not_mask_predicate(
     res2 = classifier.classify(analyzer.analyze("はい、わかりました"))
     assert FEATURE_POLITE_END in res2.features
     assert res2.is_backchannel is False
+
+
+@pytest.mark.parametrize("text", ["どなたが担当なの", "何方が担当なの"])
+def test_added_interrogative_words(text: str) -> None:
+    result = UtteranceClassifier().classify(MorphologicalAnalyzer().analyze(text))
+
+    assert FEATURE_QUESTION in result.features
+
+
+@pytest.mark.parametrize("text", ["ふうん", "へえ"])
+def test_added_backchannel_spellings(text: str) -> None:
+    result = UtteranceClassifier().classify(MorphologicalAnalyzer().analyze(text))
+
+    assert result.is_backchannel
+
+
+@pytest.mark.parametrize(
+    "text", ["どなたでも参加できます", "ふうんと言った", "へえと言った", "布団を干す"]
+)
+def test_added_vocabulary_does_not_match_outside_its_context(text: str) -> None:
+    result = UtteranceClassifier().classify(MorphologicalAnalyzer().analyze(text))
+
+    assert FEATURE_QUESTION not in result.features
+    assert not result.is_backchannel
