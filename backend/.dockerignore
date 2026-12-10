@@ -5,3 +5,5 @@
 !audio/**/*.py
 !pyproject.toml
 !uv.lock
+
+!audio/turn_taking/vocabulary.toml

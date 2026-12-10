@@ -17,106 +17,17 @@ from .models import (
     ClassificationResult,
     TokenInfo,
 )
+from .vocabulary import load_vocabulary
 
-# 8.3 終助詞の候補集合（表記揺れを含む）
-FINAL_PARTICLE_SURFACES: frozenset[str] = frozenset(
-    {
-        "ね",
-        "ねえ",
-        "ねー",
-        "よ",
-        "よー",
-        "よね",
-        "な",
-        "なあ",
-        "なー",
-        "かな",
-        "か",
-        "ぞ",
-        "ぜ",
-        "さ",
-        "さー",
-        "わ",
-        "かい",
-        "っけ",
-    }
-)
-
-# 疑問を表す終助詞
-QUESTION_PARTICLES: frozenset[str] = frozenset({"か", "かい", "っけ"})
-
-# 疑問詞（末尾の「の」「かな」等と組み合わせて疑問表現を補助判定）
-INTERROGATIVE_WORDS: frozenset[str] = frozenset(
-    {
-        "どう",
-        "なに",
-        "なん",
-        "何",
-        "いつ",
-        "何時",
-        "どこ",
-        "何処",
-        "だれ",
-        "誰",
-        "なぜ",
-        "何故",
-        "なんで",
-        "どれ",
-        "どの",
-        "いくつ",
-        "いくら",
-        "どんな",
-    }
-)
-
-# 8.4 継続表現のうち、直前に終止形述語が来得る接続助詞
-CLAUSE_CONJUNCTION_SURFACES: frozenset[str] = frozenset(
-    {"けど", "けれど", "から", "し", "が", "のに"}
-)
-
-# 8.5 相づち辞書（初期辞書）
-BACKCHANNEL_SURFACES: frozenset[str] = frozenset(
-    {
-        "うん",
-        "はい",
-        "はーい",
-        "ええ",
-        "そう",
-        "なるほど",
-        "ふーん",
-        "へー",
-    }
-)
-BACKCHANNEL_NORMALIZED: frozenset[str] = frozenset(
-    {
-        "うん",
-        "はい",
-        "ええ",
-        "成る程",
-    }
-)
-
-# 8.5 フィラー辞書（初期辞書）
-FILLER_SURFACES: frozenset[str] = frozenset(
-    {
-        "あー",
-        "えー",
-        "えっと",
-        "えーと",
-        "えーっと",
-        "あのー",
-        "うーん",
-        "んー",
-    }
-)
-FILLER_NORMALIZED: frozenset[str] = frozenset(
-    {
-        "あー",
-        "えー",
-        "えーと",
-        "あのー",
-    }
-)
+_VOCABULARY = load_vocabulary()
+FINAL_PARTICLE_SURFACES: frozenset[str] = _VOCABULARY["final_particle_surfaces"]
+QUESTION_PARTICLES: frozenset[str] = _VOCABULARY["question_particles"]
+INTERROGATIVE_WORDS: frozenset[str] = _VOCABULARY["interrogative_words"]
+CLAUSE_CONJUNCTION_SURFACES: frozenset[str] = _VOCABULARY["clause_conjunction_surfaces"]
+BACKCHANNEL_SURFACES: frozenset[str] = _VOCABULARY["backchannel_surfaces"]
+BACKCHANNEL_NORMALIZED: frozenset[str] = _VOCABULARY["backchannel_normalized"]
+FILLER_SURFACES: frozenset[str] = _VOCABULARY["filler_surfaces"]
+FILLER_NORMALIZED: frozenset[str] = _VOCABULARY["filler_normalized"]
 
 
 def _is_filler_token(tok: TokenInfo) -> bool:
