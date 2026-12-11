@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Audio Event Monitor</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #121212;
+      color: #e0e0e0;
+      margin: 20px;
+      line-height: 1.5;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    button {
+      padding: 6px 14px;
+      font-size: 14px;
+      cursor: pointer;
+      background: #2c2c2c;
+      color: #fff;
+      border: 1px solid #555;
+      border-radius: 4px;
+    }
+    button:hover {
+      background: #3c3c3c;
+    }
+    .status {
+      font-size: 14px;
+      color: #aaa;
+    }
+    .status.ok { color: #66bb6a; }
+    .status.err { color: #ef5350; }
+    .card {
+      background: #1e1e1e;
+      border: 1px solid #333;
+      border-radius: 6px;
+      padding: 16px;
+      margin-bottom: 20px;
+    }
+    .latest-text {
+      font-size: 24px;
+      font-weight: bold;
+      color: #fff;
+      margin: 8px 0;
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 13px;
+      color: #bbb;
+    }
+    .badge {
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-weight: bold;
+      background: #333;
+    }
+    .badge.turn {
+      background: #1b5e20;
+      color: #a5d6a7;
+    }
+    #logList {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 450px;
+      overflow-y: auto;
+    }
+    .log-item {
+      background: #1a1a1a;
+      border-left: 4px solid #555;
+      padding: 10px 12px;
+      font-size: 14px;
+    }
+    .log-item.turn {
+      border-left-color: #66bb6a;
+    }
+    pre {
+      background: #161616;
+      padding: 12px;
+      border-radius: 4px;
+      overflow-x: auto;
+      font-size: 12px;
+      color: #ccc;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <h2 style="margin:0;">Audio Latest Monitor (5s)</h2>
+    <button id="toggleBtn">一時停止</button>
+    <button id="clearBtn">履歴クリア</button>
+    <span id="statusText" class="status">接続待機中...</span>
+  </div>
+
+  <div class="card">
+    <div style="font-size:12px; color:#888;">最新の発話</div>
+    <div id="latestText" class="latest-text">（まだイベントがありません）</div>
+    <div id="latestMeta" class="meta"></div>
+  </div>
+
+  <h3>受信履歴（新しいイベントのみ追記）</h3>
+  <div id="logList"></div>
+
+  <h3>最新の生 JSON</h3>
+  <pre id="rawJson">{}</pre>
+
+  <script>
+    const ENDPOINT = "http://localhost:8000/audio/latest";
+    const INTERVAL_MS = 5000;
+
+    let timerId = null;
+    let isRunning = true;
+    let lastEventId = null;
+
+    const statusText = document.getElementById("statusText");
+    const latestText = document.getElementById("latestText");
+    const latestMeta = document.getElementById("latestMeta");
+    const logList = document.getElementById("logList");
+    const rawJson = document.getElementById("rawJson");
+    const toggleBtn = document.getElementById("toggleBtn");
+    const clearBtn = document.getElementById("clearBtn");
+
+    function formatTime() {
+      return new Date().toLocaleTimeString("ja-JP", { hour12: false });
+    }
+
+    async function fetchLatest() {
+      try {
+        const res = await fetch(ENDPOINT, { cache: "no-store" });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+
+        const data = await res.json();
+        statusText.textContent = `取得成功 (${formatTime()})`;
+        statusText.className = "status ok";
+        rawJson.textContent = JSON.stringify(data, null, 2);
+
+        // イベントがまだ無い場合（null や payload なし）のガード
+        if (!data || !data.payload) {
+          return;
+        }
+
+        const p = data.payload;
+        const eventId = data.event_id || p.utterance_id;
+
+        // 最新の表示を更新
+        latestText.textContent = p.text || "(空文字)";
+        latestMeta.innerHTML = `
+          <span>話者: <b>${p.speaker_id ?? "-"}</b></span>
+          <span>turn_score: <b>${Number(p.turn_score ?? 0).toFixed(2)}</b></span>
+          <span class="badge ${p.is_turn_candidate ? "turn" : ""}">
+            ${p.is_turn_candidate ? "ターン終了候補" : "継続/非候補"}
+          </span>
+          <span>latency: <b>${Math.round(p.latency_ms ?? 0)} ms</b> (wait: ${Math.round(p.queue_wait_ms ?? 0)} ms / asr: ${Math.round(p.asr_latency_ms ?? 0)} ms)</span>
+        `;
+
+        // 同じイベントの重複追記を防止
+        if (eventId && eventId !== lastEventId) {
+          lastEventId = eventId;
+          appendLog(p);
+        }
+      } catch (err) {
+        statusText.textContent = `取得エラー (${formatTime()}): ${err.message}`;
+        statusText.className = "status err";
+      }
+    }
+
+    function appendLog(p) {
+      const item = document.createElement("div");
+      item.className = `log-item ${p.is_turn_candidate ? "turn" : ""}`;
+      item.innerHTML = `
+        <div style="font-size:12px; color:#888;">
+          [${formatTime()}] speaker: ${p.speaker_id ?? "-"} / score: ${Number(p.turn_score ?? 0).toFixed(2)} / latency: ${Math.round(p.latency_ms ?? 0)}ms
+        </div>
+        <div style="font-size:16px; color:#fff; margin-top:4px;">${p.text || "(空文字)"}</div>
+      `;
+      logList.prepend(item);
+    }
+
+    function startPolling() {
+      fetchLatest();
+      timerId = setInterval(fetchLatest, INTERVAL_MS);
+    }
+
+    toggleBtn.addEventListener("click", () => {
+      if (isRunning) {
+        clearInterval(timerId);
+        toggleBtn.textContent = "再開";
+        statusText.textContent = "一時停止中";
+        statusText.className = "status";
+      } else {
+        toggleBtn.textContent = "一時停止";
+        startPolling();
+      }
+      isRunning = !isRunning;
+    });
+
+    clearBtn.addEventListener("click", () => {
+      logList.innerHTML = "";
+      lastEventId = null;
+    });
+
+    startPolling();
+  </script>
+</body>
+</html>
