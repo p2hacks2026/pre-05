@@ -1,0 +1,6 @@
+Ver.a (MP3 populated) | 86 x 75 mm
+Material: single-sided copper-clad paper phenolic laminate (Bakelite board).
+Copper: bottom side only. RS-274X, metric.
+Drill: all 149 holes are non-plated, no vias. Preserve the bottom copper lands around lead holes.
+Components insert from the top. Solder on the bottom copper side.
+Assembly: fit U2 (MP3-TF-16P in sockets), R1 (1 kOhm), and J5 (passive speaker connector).
