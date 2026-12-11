@@ -13,6 +13,7 @@ dependencies = [
     "opencv-contrib-python",
     "silero-vad[onnx-cpu]>=6.3",
     "sounddevice>=0.5.6",
+    "soundfile>=0.14.0",
     "sudachidict-core>=20261015",
     "sudachipy>=0.7.0",
     "torch",
