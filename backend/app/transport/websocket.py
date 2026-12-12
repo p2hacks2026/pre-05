@@ -47,7 +47,7 @@ async def _send_commands(websocket: WebSocket, connection: _ControlConnection) -
         while True:
             event_id, command = await connection.pending.get()
             sd.stop()  # 再生中の音声があれば停止
-            playSound("app/transport/metal gear alert.mp3")  # 再生する音声ファイルのパスを指定
+            playSound("app/transport/picon.mp3")  # 再生する音声ファイルのパスを指定
             print("音源を再生しました")
             try:
                 async with asyncio.timeout(_IO_TIMEOUT_S):
