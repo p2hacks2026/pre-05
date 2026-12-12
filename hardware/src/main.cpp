@@ -23,12 +23,12 @@ const int BUTTON_PIN    = 14;
 const int SERVO_CHANNEL = 0;   // Arduino-ESP32 コア 2.x のときだけ使う
 
 // サーボは Hitec HSR-5498SG（SG92R から交換）。電源はサーボ専用の単3アルカリ×4（約6.2V）、GNDはESP32と共通。
-// 中立1500µs、180°で約900〜2100µs。範囲外は端の止めに押し付けるため LIMIT で止める。
-// STOW_US / UP_US は机上試験（hsr_test）で決めた値に置き換える。回る向きが逆なら2つを入れ替える。
-const int STOW_US           = 900;    // しまう位置
-const int UP_US             = 2100;   // 立てる位置
-const int SERVO_LIMIT_LO_US = 850;
-const int SERVO_LIMIT_HI_US = 2150;
+// 机上試験（hsr_test）の実測: 2100µsと900µsで約180°、800〜2200µsでも端の止めに当たらない。
+// 2100→900 で「！」が背中から離れる側を回って立つ。値は機構に付けてから微調整する。
+const int STOW_US           = 2100;   // しまう位置（「！」が真下に垂れる）
+const int UP_US             = 900;    // 立てる位置（「！」が真上に立つ）
+const int SERVO_LIMIT_LO_US = 800;
+const int SERVO_LIMIT_HI_US = 2200;
 const unsigned long SERVO_MOVE_MS = 900;   // しまう⇔立てるにかける時間。HSRは180°に最低約0.66秒
 
 const unsigned long BUTTON_DEBOUNCE_MS = 30;   // この時間ずっと同じ状態なら確定（チャタリング対策）
