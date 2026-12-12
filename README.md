@@ -61,7 +61,8 @@ PICONは `Silero VAD`（発話区間検出）、`Faster Whisper`（音声認識�
 
 ## スクリーンショット
 
-[装着写真・動作写真をここに貼る]
+#### バックエンドの動作画面
+<img width="1835" height="1042" alt="739686341-fc5ee3a3-1e8c-448a-bfb9-1d84ed6200e0" src="https://github.com/user-attachments/assets/53f2a620-cbbe-4ac8-b3fc-daf6d17e347e" />
 
 ## 開発体制
 
