@@ -23,13 +23,13 @@ const int BUTTON_PIN    = 14;
 const int SERVO_CHANNEL = 0;   // Arduino-ESP32 コア 2.x のときだけ使う
 
 // サーボは Hitec HSR-5498SG（SG92R から交換）。電源はサーボ専用の単3アルカリ×4（約6.2V）、GNDはESP32と共通。
-// 机上試験（hsr_test）の実測: 2100µsと900µsで約180°、800〜2200µsでも端の止めに当たらない。
-// 2100→900 で「！」が背中から離れる側を回って立つ。値は機構に付けてから微調整する。
+// 2100→500 で「！」が背中から離れる側を回って立つ。値は機構に付けた状態で hsr_test で決めた。
 const int STOW_US           = 2100;   // しまう位置（「！」が真下に垂れる）
-const int UP_US             = 900;    // 立てる位置（「！」が真上に立つ）
-const int SERVO_LIMIT_LO_US = 800;
+const int UP_US             = 500;    // 立てる位置（「！」が真上に立つ）
+const int SERVO_LIMIT_LO_US = 480;
 const int SERVO_LIMIT_HI_US = 2200;
-const unsigned long SERVO_MOVE_MS = 0;     // しまう⇔立てるにかける時間。0は目標へ直接（サーボの最高速度。HSRは180°に約0.66秒）
+const unsigned long SERVO_UP_MS   = 500;   // 立てるのにかける時間（0 の最速だと電池の電圧が下がって途中で止まった。0.3 秒も止まり、0.4・0.5 秒は上がった）
+const unsigned long SERVO_DOWN_MS = 900;   // しまうのにかける時間（ゆっくり下ろす）
 
 const unsigned long BUTTON_DEBOUNCE_MS = 30;   // この時間ずっと同じ状態なら確定（チャタリング対策）
 const unsigned long ACTIVATE_HOLD_MS  = 2000;  // 立ち上がり終えてから戻し始めるまで
@@ -69,16 +69,17 @@ void writeServoUs(float us) {
   servoNowUs = us;
 }
 
-// 今の位置から目標へ動き始める。時間は距離に比例（しまう⇔立てるで SERVO_MOVE_MS）。
+// 今の位置から目標へ動き始める。時間は距離に比例（しまう⇔立てるで SERVO_UP_MS / SERVO_DOWN_MS）。
 void startServoMove(int targetUs) {
   targetUs = constrain(targetUs, SERVO_LIMIT_LO_US, SERVO_LIMIT_HI_US);
   if (servoMoving && targetUs == servoToUs) return;   // 同じ目標へ動いている途中なら続ける
   const float span = fabsf((float)(UP_US - STOW_US));
   const float dist = fabsf(targetUs - servoNowUs);
+  const unsigned long fullMs = (targetUs == UP_US) ? SERVO_UP_MS : SERVO_DOWN_MS;
   servoFromUs = servoNowUs;
   servoToUs = targetUs;
   servoMoveStartedAt = millis();
-  servoMoveMs = span > 0 ? (unsigned long)(SERVO_MOVE_MS * dist / span) : 0;
+  servoMoveMs = span > 0 ? (unsigned long)(fullMs * dist / span) : 0;
   servoMoving = true;
 }
 
