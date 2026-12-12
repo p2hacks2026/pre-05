@@ -45,7 +45,13 @@ async def _send_commands(websocket: WebSocket, connection: _ControlConnection) -
     with suppress(asyncio.QueueShutDown):
         while True:
             event_id, command = await connection.pending.get()
-            print("音源を再生しました")
+            try:
+                playSound(_ALERT_SOUND)
+            except Exception:
+                # Audio output is optional for delivering the control command.
+                logger.exception("Alert playback failed event_id=%s", event_id)
+            else:
+                print("音源を再生しました")
             try:
                 async with asyncio.timeout(_IO_TIMEOUT_S):
                     await websocket.send_text(command.model_dump_json())

@@ -128,7 +128,8 @@ class TurnTakingDetector:
         hallucination_score = FilterWords.get_score(utterance.text, self.config)
         if FilterWords.reject(utterance.text, self.config):
             print(
-                f"\n[HALLUCINATION REJECTED] score={hallucination_score} text={utterance.text}"
+                f"\n[HALLUCINATION REJECTED] score={hallucination_score} "
+                f"text={utterance.text}"
             )
             logger.info(
                 "Hallucination rejected score=%.2f text=%r",

@@ -1,10 +1,10 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from pydantic import BaseModel, ConfigDict, Field
 
-import re
 from .models import (
     FEATURE_ADJECTIVE_END,
     FEATURE_AUXILIARY_END,
@@ -55,6 +55,7 @@ class FeatureWeights(BaseModel):
         }
         return float(mapping.get(feature, 0.0))
 
+
 @dataclass
 class FilterScores:
     """ハルシネーションとして発現しやすいワードのスコアリスト"""
@@ -102,8 +103,6 @@ class FilterScores:
         return self.score_text(text) >= self.threshold
 
 
-
-
 @dataclass
 class LinguisticsConfig:
     split_mode: str = "C"
@@ -114,8 +113,6 @@ class LinguisticsConfig:
             raise ValueError(
                 f"Invalid split_mode: {self.split_mode!r}. Expected 'A', 'B', or 'C'."
             )
-
-
 
 
 @dataclass
