@@ -20,13 +20,19 @@ const char* HAT_ID        = "hat-01";
 
 const int SERVO_PIN     = 13;
 const int BUTTON_PIN    = 14;
-const int SERVO_CHANNEL = 0;
+const int SERVO_CHANNEL = 0;   // Arduino-ESP32 コア 2.x のときだけ使う
 
-const int DOWN_ANGLE = 0;
-const int UP_ANGLE   = 180;
+// サーボは Hitec HSR-5498SG（SG92R から交換）。電源はサーボ専用の単3アルカリ×4（約6.2V）、GNDはESP32と共通。
+// 中立1500µs、180°で約900〜2100µs。範囲外は端の止めに押し付けるため LIMIT で止める。
+// STOW_US / UP_US は机上試験（hsr_test）で決めた値に置き換える。回る向きが逆なら2つを入れ替える。
+const int STOW_US           = 900;    // しまう位置
+const int UP_US             = 2100;   // 立てる位置
+const int SERVO_LIMIT_LO_US = 850;
+const int SERVO_LIMIT_HI_US = 2150;
+const unsigned long SERVO_MOVE_MS = 900;   // しまう⇔立てるにかける時間。HSRは180°に最低約0.66秒
 
 const unsigned long BUTTON_DEBOUNCE_MS = 30;   // この時間ずっと同じ状態なら確定（チャタリング対策）
-const unsigned long ACTIVATE_HOLD_MS  = 2000;
+const unsigned long ACTIVATE_HOLD_MS  = 2000;  // 立ち上がり終えてから戻し始めるまで
 const unsigned long WS_RECONNECT_MS   = 3000;
 const unsigned long WIFI_WAIT_LOG_MS  = 20000;
 
@@ -44,23 +50,71 @@ bool wifiStarted = false;
 bool wsStarted = false;
 unsigned long lastWifiWaitLogMs = 0;
 
-void setServoAngle(int angle) {
-  int pulseUs = map(angle, 0, 180, 500, 2400);
-  int duty = pulseUs * 16383 / 20000;
+// サーボの動き（servoMutex で保護）。buttonTask が5msごとに stepServo() で少しずつ進める。
+float servoNowUs = STOW_US;
+float servoFromUs = STOW_US;
+int servoToUs = STOW_US;
+unsigned long servoMoveStartedAt = 0;
+unsigned long servoMoveMs = 0;
+bool servoMoving = false;
+
+void writeServoUs(float us) {
+  us = constrain(us, (float)SERVO_LIMIT_LO_US, (float)SERVO_LIMIT_HI_US);
+  const uint32_t duty = (uint32_t)(us * 16383 / 20000.0f + 0.5f);
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  ledcWrite(SERVO_PIN, duty);
+#else
   ledcWrite(SERVO_CHANNEL, duty);
+#endif
+  servoNowUs = us;
+}
+
+// 今の位置から目標へ動き始める。時間は距離に比例（しまう⇔立てるで SERVO_MOVE_MS）。
+void startServoMove(int targetUs) {
+  targetUs = constrain(targetUs, SERVO_LIMIT_LO_US, SERVO_LIMIT_HI_US);
+  if (servoMoving && targetUs == servoToUs) return;   // 同じ目標へ動いている途中なら続ける
+  const float span = fabsf((float)(UP_US - STOW_US));
+  const float dist = fabsf(targetUs - servoNowUs);
+  servoFromUs = servoNowUs;
+  servoToUs = targetUs;
+  servoMoveStartedAt = millis();
+  servoMoveMs = span > 0 ? (unsigned long)(SERVO_MOVE_MS * dist / span) : 0;
+  servoMoving = true;
+}
+
+// 動き終えた回だけ true を返す。
+bool stepServo(unsigned long now) {
+  if (!servoMoving) return false;
+  const unsigned long elapsed = now - servoMoveStartedAt;
+  if (elapsed >= servoMoveMs) {
+    writeServoUs(servoToUs);
+    servoMoving = false;
+    return true;
+  }
+  const float k = (float)elapsed / servoMoveMs;
+  const float s = k * k * (3 - 2 * k);   // 動き始めと止まる時をゆっくり（hsr_test と同じ）
+  writeServoUs(servoFromUs + (servoToUs - servoFromUs) * s);
+  return false;
 }
 
 // タスク開始後は servoMutex を取得してから呼ぶ。
 void setUp(bool newUp) {
   up = newUp;
-  setServoAngle(newUp ? UP_ANGLE : DOWN_ANGLE);
+  startServoMove(newUp ? UP_US : STOW_US);
 }
 
 void updateServo(bool buttonPressed) {
   xSemaphoreTake(servoMutex, portMAX_DELAY);
-  const bool returnDue = servoReturnPending && millis() - activatedAt >= ACTIVATE_HOLD_MS;
+  const unsigned long now = millis();
+  const bool arrived = stepServo(now);
+  if (arrived && up && servoReturnPending) {
+    activatedAt = now;   // 保持時間は立ち上がり終えてから数える
+  }
+  const int arrivedUs = servoToUs;
+  const bool returnDue = servoReturnPending && !servoMoving && now - activatedAt >= ACTIVATE_HOLD_MS;
   if (!buttonPressed && !returnDue) {
     xSemaphoreGive(servoMutex);
+    if (arrived) Serial.printf("[SERVO] arrived -> %d us\n", arrivedUs);
     return;
   }
 
@@ -69,10 +123,11 @@ void updateServo(bool buttonPressed) {
   setUp(newUp);
   xSemaphoreGive(servoMutex);
 
+  if (arrived) Serial.printf("[SERVO] arrived -> %d us\n", arrivedUs);
   if (buttonPressed) {
-    Serial.printf("[BTN] toggled -> %d deg\n", newUp ? UP_ANGLE : DOWN_ANGLE);
+    Serial.printf("[BTN] toggled -> %d us\n", newUp ? UP_US : STOW_US);
   } else {
-    Serial.printf("[SERVO] returned PWM -> %d deg\n", DOWN_ANGLE);
+    Serial.printf("[SERVO] returned PWM -> %d us\n", STOW_US);
   }
 }
 
@@ -104,14 +159,14 @@ void handleCommand(const uint8_t* payload, size_t length) {
     return;
   }
 
-  Serial.printf("[CMD] activate -> servo %d deg (command_id=%s)\n",
-                UP_ANGLE, commandId);
+  Serial.printf("[CMD] activate -> servo %d us (command_id=%s)\n",
+                UP_US, commandId);
   xSemaphoreTake(servoMutex, portMAX_DELAY);
   setUp(true);
   activatedAt = millis();
   servoReturnPending = true;
   xSemaphoreGive(servoMutex);
-  Serial.printf("[SERVO] PWM set -> %d deg (command_id=%s)\n", UP_ANGLE, commandId);
+  Serial.printf("[SERVO] PWM set -> %d us (command_id=%s)\n", UP_US, commandId);
 }
 
 void webSocketEvent(WStype_t type, uint8_t* payload, size_t length) {
@@ -253,12 +308,19 @@ void setup() {
                 HAT_ID, WIFI_SSID, wsUrl.c_str(), (int)esp_reset_reason());
 
   pinMode(BUTTON_PIN, INPUT_PULLUP);
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  if (!ledcAttach(SERVO_PIN, 50, 14)) {
+#else
   if (ledcSetup(SERVO_CHANNEL, 50, 14) == 0) {
+#endif
     Serial.printf("[BOOT] servo PWM initialization failed\n");
     return;
   }
+#if ESP_ARDUINO_VERSION_MAJOR < 3
   ledcAttachPin(SERVO_PIN, SERVO_CHANNEL);
-  setUp(false);
+#endif
+  writeServoUs(STOW_US);   // 起動時の位置は分からないので、しまう位置へ直接出す
+  up = false;
   servoMutex = xSemaphoreCreateMutex();
   if (!servoMutex || xTaskCreatePinnedToCore(buttonTask, "button", 4096, nullptr, 2, nullptr, 1) != pdPASS) {
     Serial.printf("[BOOT] servo task initialization failed\n");
