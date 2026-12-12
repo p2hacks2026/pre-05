@@ -16,7 +16,7 @@ from app.core.models import ControlCommand
 from app.core.state import HatStateStore
 
 logger = logging.getLogger("app.control")
-_ALERT_SOUND = Path(__file__).with_name("metal gear alert.mp3")
+_ALERT_SOUND = Path(__file__).with_name("picon.mp3")
 _IO_TIMEOUT_S = 2
 _PEER_CLOSED = (WebSocketDisconnect, WebSocketDisconnected, OSError)
 
@@ -45,7 +45,6 @@ async def _send_commands(websocket: WebSocket, connection: _ControlConnection) -
     with suppress(asyncio.QueueShutDown):
         while True:
             event_id, command = await connection.pending.get()
-            playSound(_ALERT_SOUND)
             print("音源を再生しました")
             try:
                 async with asyncio.timeout(_IO_TIMEOUT_S):

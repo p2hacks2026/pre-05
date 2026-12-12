@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import logging
+import re
+
 from .analyzer import MorphologicalAnalyzer
 from .classifier import UtteranceClassifier
-from .config import TurnConfig
+from .config import FilterScores, TurnConfig
 from .models import (
     BASE_ENDING_FEATURES,
     MODIFIER_FEATURES,
@@ -10,6 +13,23 @@ from .models import (
     TurnDetectionResult,
     Utterance,
 )
+
+logger = logging.getLogger(__name__)
+
+_PUNCT_RE = re.compile(r"[\s\u3000、。・！!？?…ー～〜]+")
+
+
+def _normalize_for_filter(text: str) -> str:
+    return _PUNCT_RE.sub("", text).strip()
+
+
+def _resolve_filter_scores(config: TurnConfig | None) -> FilterScores:
+    if config is not None:
+        # config.filter_scores があればそれを優先し、なければデフォルト生成
+        custom = getattr(config, "filter_scores", None)
+        if isinstance(custom, FilterScores):
+            return custom
+    return FilterScores()
 
 
 def compute_turn_score(
@@ -22,6 +42,7 @@ def compute_turn_score(
     重複加算せず最大値を基礎スコアとし、終助詞・疑問・継続・相づち・フィラーを
     加減点として反映する。
     """
+    print(f"\nfeatures: {features}")
     weights = config.weights
     base_weights = [
         weights.weight_for(feat) for feat in features if feat in BASE_ENDING_FEATURES
@@ -52,6 +73,38 @@ def decide_turn_candidate(
     return score >= config.detector.threshold
 
 
+class FilterWords:
+    @staticmethod
+    def get_score(text: str | None, config: TurnConfig | None = None) -> float:
+        """ハルシネーションとして発現しやすいワードを一覧からスコア化する"""
+        if not text:
+            return 0.0
+
+        filter_scores = _resolve_filter_scores(config)
+        normalized = _normalize_for_filter(text)
+        if not normalized:
+            return 0.0
+
+        total = 0.0
+        for word, weight in filter_scores.scores.items():
+            if not word:
+                continue
+            target = _normalize_for_filter(word)
+            if target and target in normalized:
+                total += weight
+        return round(total, 6)
+
+    @staticmethod
+    def reject(
+        text: str | None,
+        config: TurnConfig | None = None,
+        threshold: float = 1.0,
+    ) -> bool:
+        """ハルシネーションと判定してブロックするなら True を返す"""
+        score = FilterWords.get_score(text, config)
+        return score >= threshold
+
+
 class TurnTakingDetector:
     """発話単位で形態素解析・特徴分類・ターン終了候補判定を行うパイプライン"""
 
@@ -72,7 +125,29 @@ class TurnTakingDetector:
         utterance: Utterance,
         detection_latency_ms: float | None = None,
     ) -> TurnDetectionResult:
+        hallucination_score = FilterWords.get_score(utterance.text, self.config)
+        if FilterWords.reject(utterance.text, self.config):
+            print(
+                f"\n[HALLUCINATION REJECTED] score={hallucination_score} text={utterance.text}"
+            )
+            logger.info(
+                "Hallucination rejected score=%.2f text=%r",
+                hallucination_score,
+                utterance.text,
+            )
+            analysis = self.analyzer.analyze("")
+            classification = self.classifier.classify(analysis)
+            return TurnDetectionResult(
+                utterance=utterance,
+                analysis=analysis,
+                classification=classification,
+                score=0.0,
+                is_turn_candidate=False,
+                detection_latency_ms=detection_latency_ms,
+            )
+
         analysis = self.analyzer.analyze(utterance.text)
+        print(f"\nutterance.text: {utterance.text}")
         classification = self.classifier.classify(analysis)
         score = compute_turn_score(classification.features, self.config)
         is_candidate = decide_turn_candidate(

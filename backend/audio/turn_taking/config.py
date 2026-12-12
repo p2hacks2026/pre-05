@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 
 from pydantic import BaseModel, ConfigDict, Field
 
+import re
 from .models import (
     FEATURE_ADJECTIVE_END,
     FEATURE_AUXILIARY_END,
@@ -54,6 +55,54 @@ class FeatureWeights(BaseModel):
         }
         return float(mapping.get(feature, 0.0))
 
+@dataclass
+class FilterScores:
+    """ハルシネーションとして発現しやすいワードのスコアリスト"""
+
+    threshold: float = 1.0
+    scores: dict[str, float] = field(
+        default_factory=lambda: {
+            "視聴": 0.5,
+            "ご視聴": 0.7,
+            "ご清聴": 0.7,
+            "チャンネル登録": 0.8,
+            "高評価": 0.6,
+            "おやすみなさい": 0.65,
+            "ありがとうございました": 0.5,
+            "ありがとうございます": 0.5,
+            "お疲れ様でした": 0.4,
+            "お疲れ様です。": 0.4,
+            "お疲れ様です": 0.4,
+            "お疲れ様。": 0.3,
+            "お疲れ様": 0.2,
+        }
+    )
+
+    def normalize(self, text: str) -> str:
+        """句点や空白などの表記ゆれを揃える"""
+        return re.sub(r"[\s\u3000、。・！!？?…ー～〜]+", "", text).strip()
+
+    def score_text(self, text: str | None) -> float:
+        """含まれるワードのスコアを合計する"""
+        if not text:
+            return 0.0
+
+        normalized = self.normalize(text)
+        total = 0.0
+        for word, weight in self.scores.items():
+            if not word:
+                continue
+            target = self.normalize(word)
+            if target and target in normalized:
+                total += weight
+        return total
+
+    def is_hallucination(self, text: str | None) -> bool:
+        """合計スコアが閾値以上ならハルシネーションと判定する"""
+        return self.score_text(text) >= self.threshold
+
+
+
 
 @dataclass
 class LinguisticsConfig:
@@ -65,6 +114,8 @@ class LinguisticsConfig:
             raise ValueError(
                 f"Invalid split_mode: {self.split_mode!r}. Expected 'A', 'B', or 'C'."
             )
+
+
 
 
 @dataclass
