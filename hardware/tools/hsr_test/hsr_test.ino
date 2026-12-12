@@ -26,10 +26,10 @@
 const int SERVO_PIN = 13;
 const int BUTTON_PIN = 14;
 const int PWM_FREQ = 50, PWM_BITS = 14;
-const int LIMIT_LO = 800, LIMIT_HI = 2200;   // 端の止めに押し付けないための上限・下限（机上試験で 800〜2200 でも端の止めに当たらないことを確認）
+const int LIMIT_LO = 400, LIMIT_HI = 2200;   // 端の止めに押し付けないための上限・下限（800〜2200 は机上試験で確認済み。400〜800 は機構に付けて立てる角度を探すため広げた・未確認）
 
-int STOW_US = 2100;    // しまう位置（机上試験の値。「！」が真下）
-int UP_US = 900;       // 立てる位置（机上試験の値。「！」が真上）
+int STOW_US = 2100;    // しまう位置（「！」が真下）
+int UP_US = 500;       // 立てる位置（機構に付けた状態で決めた値。「！」が真上）
 int moveMs = 900;
 float currentUs = 1500;
 bool pwmOn = false;
