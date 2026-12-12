@@ -1,5 +1,5 @@
 # P!CON（ピコン）
-
+<img width="3267" height="1248" alt="739682718-e1d6808a-ddf4-4e8d-aa73-705ab0ce6b8b" src="https://github.com/user-attachments/assets/bab5950f-f2c2-42f6-979b-420b8126fdc9" />
 ## コンセプト
 
 P!CONは、対面のグループ会話で、言いたいことがあっても話し出すタイミングを逃してしまう人のための会話支援デバイスです。右肩から漫画のように「！」が立ち上がる演出で、周りの人が「何か話したいことがある？」と声をかけるきっかけをつくることを目指しました。
@@ -73,7 +73,9 @@ PICONは `Silero VAD`（発話区間検出）、`Faster Whisper`（音声認識�
 - たかつ：バックエンド・技術検証
 
 ### 開発における工夫した点
-
+<img width="640" height="480<img width="3267" height="1248" alt="739682718-e1d6808a-ddf4-4e8d-aa73-705ab0ce6b8b" src="https://github.com/user-attachments/assets/06b1def0-ccab-440f-afac-a39aee5191de" />
+<img width="3267" height="1248" alt="739682718-e1d6808a-ddf4-4e8d-aa73-705ab0ce6b8b" src="https://github.com/user-attachments/assets/e228f7d1-23be-4543-bc88-15ac60ddb4be" />
+" alt="739677210-33c3c21b-f412-4864-8ccf-3f588c0b4cb9" src="https://github.com/user-attachments/assets/cbc14e83-82f1-4d4a-9114-eee66c144c0d" />
 #### 問いを立てて、変えたこと
 
 最初は、会話が途切れたら「！」を出す案でした。けれど、そこで装着者が話したいとは限りません。黙って聞いていたいときに「！」が出ると、かえって本人に注目を集めてしまいます。そこで「会話はいつ途切れるか」という問いを、「本人が話し始めたい瞬間をどう周囲に伝えるか」に変えました。顔を隠す案も、誰の「！」なのか周りから分かりにくいため見送りました。
