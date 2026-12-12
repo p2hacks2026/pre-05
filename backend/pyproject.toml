@@ -19,6 +19,8 @@ dependencies = [
     "torch",
     "uvicorn",
     "websockets>=17.4",
+    "soundfile",
+    "sounddevice"
 ]
 
 [dependency-groups]

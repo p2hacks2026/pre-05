@@ -85,7 +85,7 @@ enabled = true
 [decision]
 enabled = true
 turn_score_threshold = 0.7
-cooldown_ms = 30000
+cooldown_ms = 15000
 
 [control]
 enabled = true
