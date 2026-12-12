@@ -12,14 +12,16 @@ from audio.service import AudioService
 
 
 def test_health_without_devices(
-    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    default_config_path: Path,
 ) -> None:
     def unexpected(_config: AudioConfig) -> AudioService:
         pytest.fail("Default configuration must skip audio initialization")
 
     monkeypatch.setattr(service, "AudioService", unexpected)
     caplog.set_level(logging.INFO)
-    application = create_app()
+    application = create_app(default_config_path)
     assert application.state.hat_store.list_all() == []
 
     async def check_health() -> None:
@@ -59,13 +61,13 @@ def test_documentation() -> None:
 
 
 def test_configured_logging_level(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, default_config_path: Path
 ) -> None:
     path = tmp_path / "quiet.toml"
     path.write_text('[logging]\nlevel = "WARNING"\n', encoding="utf-8")
     caplog.set_level(logging.DEBUG)
 
-    async def run_lifespan(config_path: Path | None = None) -> None:
+    async def run_lifespan(config_path: Path) -> None:
         application = create_app(config_path)
         async with application.router.lifespan_context(application):
             pass
@@ -73,5 +75,5 @@ def test_configured_logging_level(
     asyncio.run(run_lifespan(path))
     assert "Application started" not in caplog.messages
 
-    asyncio.run(run_lifespan())
+    asyncio.run(run_lifespan(default_config_path))
     assert caplog.messages.count("Application started") == 1

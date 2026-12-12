@@ -119,12 +119,13 @@ def wait_for_events(client: TestClient, count: int) -> None:
 
 def test_disabled_fastapi_does_not_construct_service(
     monkeypatch: pytest.MonkeyPatch,
+    default_config_path: Path,
 ) -> None:
     def unexpected(_cfg: AudioConfig) -> AudioService:
         pytest.fail("Disabled audio must skip initialization")
 
     monkeypatch.setattr(service, "AudioService", unexpected)
-    app = create_app()
+    app = create_app(default_config_path)
     with TestClient(app) as client:
         assert app.state.audio_service is None
         assert client.get("/health").json() == {"status": "ok"}

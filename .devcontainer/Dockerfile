@@ -35,6 +35,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libegl1 \
     libglib2.0-0 \
     libgomp1 \
+    libportaudio2 \
     && rm -rf /var/lib/apt/lists/* \
     && ln -s /usr/bin/fdfind /usr/local/bin/fd \
     && groupadd --gid 1000 vscode \

@@ -2,7 +2,9 @@ import asyncio
 import logging
 from contextlib import suppress
 from datetime import UTC, datetime
+from pathlib import Path
 
+import soundfile as sf
 from fastapi import WebSocket
 from starlette.websockets import (
     WebSocketDisconnect,
@@ -13,10 +15,8 @@ from starlette.websockets import (
 from app.core.models import ControlCommand
 from app.core.state import HatStateStore
 
-import sounddevice as sd
-import soundfile as sf
-
 logger = logging.getLogger("app.control")
+_ALERT_SOUND = Path(__file__).with_name("metal gear alert.mp3")
 _IO_TIMEOUT_S = 2
 _PEER_CLOSED = (WebSocketDisconnect, WebSocketDisconnected, OSError)
 
@@ -41,13 +41,11 @@ async def _wait_for_disconnect(websocket: WebSocket) -> None:
         pass
 
 
-#uv run --locked uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
 async def _send_commands(websocket: WebSocket, connection: _ControlConnection) -> None:
     with suppress(asyncio.QueueShutDown):
         while True:
             event_id, command = await connection.pending.get()
-            sd.stop()  # 再生中の音声があれば停止
-            playSound("app/transport/metal gear alert.mp3")  # 再生する音声ファイルのパスを指定
+            playSound(_ALERT_SOUND)
             print("音源を再生しました")
             try:
                 async with asyncio.timeout(_IO_TIMEOUT_S):
@@ -78,10 +76,10 @@ async def _send_commands(websocket: WebSocket, connection: _ControlConnection) -
             )
 
 
-# pip install playsound
-def playSound(sound: str):
+def playSound(sound: str | Path) -> None:
+    import sounddevice as sd
 
-
+    sd.stop()  # 再生中の音声があれば停止
     # 再生したい音声ファイル
     data, samplerate = sf.read(sound, dtype="float32")
 

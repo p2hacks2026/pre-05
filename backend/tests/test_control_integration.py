@@ -3,6 +3,7 @@ import json
 import socket
 from functools import partial
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 import uvicorn
@@ -19,6 +20,7 @@ def test_audio_event_to_target_device_over_uvicorn(
     fake_audio: FakeAudioService,
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
+    speaker: Mock,
 ) -> None:
     now = 10.0
     monkeypatch.setattr(
@@ -92,6 +94,7 @@ def test_audio_event_to_target_device_over_uvicorn(
                         assert set(command) == {"command_id", "hat_id", "action"}
                         assert command["hat_id"] == "hat-test"
                         assert command["action"] == "activate"
+                        speaker.assert_called_once()
                         assert isinstance(command["command_id"], str)
                         assert command["command_id"]
                         event = json.loads(await audio_client.recv())
