@@ -29,7 +29,7 @@ const int STOW_US           = 2100;   // しまう位置（「！」が真下に
 const int UP_US             = 900;    // 立てる位置（「！」が真上に立つ）
 const int SERVO_LIMIT_LO_US = 800;
 const int SERVO_LIMIT_HI_US = 2200;
-const unsigned long SERVO_MOVE_MS = 900;   // しまう⇔立てるにかける時間。HSRは180°に最低約0.66秒
+const unsigned long SERVO_MOVE_MS = 0;     // しまう⇔立てるにかける時間。0は目標へ直接（サーボの最高速度。HSRは180°に約0.66秒）
 
 const unsigned long BUTTON_DEBOUNCE_MS = 30;   // この時間ずっと同じ状態なら確定（チャタリング対策）
 const unsigned long ACTIVATE_HOLD_MS  = 2000;  // 立ち上がり終えてから戻し始めるまで
