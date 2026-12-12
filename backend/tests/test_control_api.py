@@ -3,6 +3,7 @@ import json
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from fastapi import FastAPI
@@ -15,7 +16,7 @@ from app.transport.websocket import ControlTransport
 
 
 @pytest.fixture
-def control_app(tmp_path: Path) -> FastAPI:
+def control_app(tmp_path: Path, speaker: Mock) -> FastAPI:
     path = tmp_path / "control.toml"
     path.write_text("[control]\nenabled = true\n", encoding="utf-8")
     return create_app(path)
@@ -75,8 +76,8 @@ def enqueue(transport: ControlTransport, hat_id: str, command_id: str) -> None:
     transport.enqueue(command_id, ControlCommand(command_id=command_id, hat_id=hat_id))
 
 
-def test_control_disabled_by_default() -> None:
-    app = create_app()
+def test_control_disabled_by_default(default_config_path: Path) -> None:
+    app = create_app(default_config_path)
 
     async def run() -> None:
         async with (

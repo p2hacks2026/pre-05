@@ -7,13 +7,19 @@ from app.config import DEFAULT_CONFIG_PATH, load_config
 from audio.config import AudioConfig
 
 
-def test_audio_defaults_and_legacy_config(tmp_path: Path) -> None:
+def test_audio_defaults_and_legacy_config(
+    tmp_path: Path, default_config_path: Path
+) -> None:
     legacy = tmp_path / "legacy.toml"
     legacy.write_text("[server]\nport = 8001\n", encoding="utf-8")
     config = load_config(legacy)
     assert config.server.port == 8001
     assert config.audio == AudioConfig()
-    assert load_config(DEFAULT_CONFIG_PATH).audio == AudioConfig()
+    assert load_config(default_config_path).audio == AudioConfig()
+
+
+def test_shipped_config_enables_audio() -> None:
+    assert load_config(DEFAULT_CONFIG_PATH).audio.enabled
 
 
 def test_audio_overrides(tmp_path: Path) -> None:

@@ -1,6 +1,7 @@
 from pathlib import Path
 from queue import Empty, Queue
 from time import perf_counter
+from unittest.mock import Mock
 
 import pytest
 from fastapi import FastAPI
@@ -65,6 +66,21 @@ class FakeAudioService:
         )
         self.events.put_nowait(event)
         return event
+
+
+@pytest.fixture
+def default_config_path(tmp_path: Path) -> Path:
+    # An empty TOML exercises the application defaults without starting hardware.
+    path = tmp_path / "defaults.toml"
+    path.touch()
+    return path
+
+
+@pytest.fixture
+def speaker(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    play = Mock()
+    monkeypatch.setattr("sounddevice.play", play)
+    return play
 
 
 @pytest.fixture

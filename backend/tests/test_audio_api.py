@@ -97,9 +97,11 @@ def test_idle_websocket_disconnect_releases_subscription(audio_app: FastAPI) -> 
         assert audio_app.state.dispatcher.stats.subscribers == 0
 
 
-def test_audio_api_before_lifespan(audio_app: FastAPI) -> None:
+def test_audio_api_before_lifespan(
+    audio_app: FastAPI, default_config_path: Path
+) -> None:
     async def run() -> None:
-        disabled_app = create_app()
+        disabled_app = create_app(default_config_path)
         for application, enabled, expected_status, latest_code in (
             (disabled_app, False, "disabled", 503),
             (audio_app, True, "stopped", 204),
