@@ -148,7 +148,7 @@ PICONは `Silero VAD`（発話区間検出）、`Faster Whisper`（音声認識�
 
 ### 利用したフレームワーク・ライブラリ
 
-- ESP32-S3 / SG90サーボ（「！」の立ち上げ）
+- ESP32-S3 / HSR-5498SGサーボ（「！」の立ち上げ）
 - FastAPI / WebSocket（バックエンドPCが会話の切れ目と小さな声を検知し、ESP32へ起動指令を送る）
 - faster-whisper small（INT8）、WebRTC VAD / Silero VAD（検討・評価）
 
