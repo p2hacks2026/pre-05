@@ -29,6 +29,8 @@ uv run --locked uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000
 
 音声処理を使用する場合は `[audio]` の `enabled = true` を設定して再起動します。マイクとモデルの準備は [音声処理 README](audio/README.md) を参照してください。設定を省略した場合は無効です。
 
+装着者本人の発話による帽子の駆動抑制は、接続中の帽子に対して運用者が確認した発話を登録すると有効になります。[設定と登録手順](../docs/architecture/speaker-device-link.md#設定と登録)
+
 ```bash
 curl http://localhost:8000/audio/status
 curl -i http://localhost:8000/audio/latest

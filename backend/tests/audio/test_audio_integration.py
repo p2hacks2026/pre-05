@@ -157,6 +157,9 @@ def test_fastapi_audio_pipeline(
         assert first.speech_start_t < first.speech_end_t <= first.detected_at
         assert (first.speaker_id, first.cluster_key) == ("person1", "c1")
         assert (second.speaker_id, second.cluster_key) == ("person2", "c2")
+        session_id = audio.speaker_session_id
+        assert session_id
+        assert first.speaker_session_id == second.speaker_session_id == session_id
         assert first.text == "今日は大学に行く"
         assert first.is_valid and first.is_turn_candidate
         assert second.text == "うん"
@@ -165,8 +168,27 @@ def test_fastapi_audio_pipeline(
         )
     assert app.state.audio_service is None
     assert not audio.is_running
+    assert audio.speaker_session_id is None
     assert hardware.mic.closed and hardware.worker.closed
     audio.stop()
+
+
+def test_restarting_audio_issues_a_new_speaker_session(
+    hardware: SimpleNamespace,
+) -> None:
+    audio = AudioService(AudioConfig())
+    audio.start()
+    try:
+        first = audio.speaker_session_id
+        assert first is not None
+    finally:
+        audio.stop()
+    assert audio.speaker_session_id is None
+    audio.start()
+    try:
+        assert audio.speaker_session_id not in (None, first)
+    finally:
+        audio.stop()
 
 
 def test_microphone_start_failure_releases_resources(

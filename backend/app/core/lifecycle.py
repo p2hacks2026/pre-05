@@ -76,29 +76,34 @@ async def _bridge_audio(
 async def _consume_audio_for_control(
     dispatcher: EventDispatcher,
     subscription: Subscription,
-    decision: DecisionService | None,
+    decisions: tuple[DecisionService, ...],
     transport: ControlTransport | None,
+    service: AudioService | None,
 ) -> None:
     try:
         while True:
             event = await subscription.get()
             try:
                 result = fuse_audio(event)
-                if result is None or decision is None:
+                if result is None:
                     continue
-                command = decision.decide(result)
-                if command is None:
-                    continue
-                if transport is None:
-                    logger.info(
-                        "Control discarded event_id=%s command_id=%s hat_id=%s "
-                        "reason=control_disabled",
-                        result.event_id,
-                        command.command_id,
-                        command.hat_id,
+                session_id = service.speaker_session_id if service is not None else None
+                for decision in decisions:
+                    command = decision.decide(
+                        result, active_speaker_session_id=session_id
                     )
-                else:
-                    transport.enqueue(result.event_id, command)
+                    if command is None:
+                        continue
+                    if transport is None:
+                        logger.info(
+                            "Control discarded event_id=%s command_id=%s hat_id=%s "
+                            "reason=control_disabled",
+                            result.event_id,
+                            command.command_id,
+                            command.hat_id,
+                        )
+                    else:
+                        transport.enqueue(result.event_id, command)
             except Exception:
                 logger.exception(
                     "Audio fusion event failed event_id=%s", event.event_id
@@ -141,37 +146,44 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     config: AppConfig = application.state.config
     store: SensorStateStore = application.state.sensor_store
     dispatcher: EventDispatcher = application.state.dispatcher
+    hat_store = application.state.hat_store
 
     service = None
     bridge = None
     fusion_subscription = None
     fusion_task = None
-    transport = (
-        ControlTransport(application.state.hat_store)
-        if config.control.enabled
-        else None
-    )
+    transport = ControlTransport(hat_store) if config.control.enabled else None
     application.state.control_transport = transport
     try:
         _warn_incomplete_control_config(config)
-        if config.fusion.enabled:
-            decision = (
-                DecisionService(config.decision, config.control.target_hat_id)
-                if config.decision.enabled
-                else None
-            )
-            fusion_subscription = dispatcher.subscribe({SensorSource.AUDIO})
-            fusion_task = asyncio.create_task(
-                _consume_audio_for_control(
-                    dispatcher, fusion_subscription, decision, transport
-                ),
-                name="audio-fusion",
-            )
         if config.audio.enabled:
             service = await asyncio.to_thread(_create_audio_service, config.audio)
             await _run_audio_operation(service.start)
             application.state.audio_service = service
             store.set_status(*_AUDIO, SensorStatus.WAITING)
+        if config.fusion.enabled:
+            targets = dict.fromkeys(
+                [
+                    config.control.target_hat_id,
+                    *config.control.additional_target_hat_ids,
+                ]
+            )
+            decisions = (
+                tuple(
+                    DecisionService(config.decision, hat_id, hat_store=hat_store)
+                    for hat_id in targets
+                )
+                if config.decision.enabled
+                else ()
+            )
+            fusion_subscription = dispatcher.subscribe({SensorSource.AUDIO})
+            fusion_task = asyncio.create_task(
+                _consume_audio_for_control(
+                    dispatcher, fusion_subscription, decisions, transport, service
+                ),
+                name="audio-fusion",
+            )
+        if service is not None:
             bridge = asyncio.create_task(
                 _bridge_audio(
                     service, dispatcher, store, config.dispatcher.audio_bridge

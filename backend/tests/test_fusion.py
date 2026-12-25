@@ -9,7 +9,7 @@ from app.fusion.service import fuse_audio
 
 
 def test_audio_only_fusion(fake_audio: FakeAudioService) -> None:
-    audio = fake_audio.send("utterance")
+    audio = replace(fake_audio.send("utterance"), speaker_session_id="session-1")
     event = SensorEvent(
         "event-1",
         SensorSource.AUDIO,
@@ -29,6 +29,9 @@ def test_audio_only_fusion(fake_audio: FakeAudioService) -> None:
         "is_valid": audio.is_valid,
         "is_backchannel": audio.is_backchannel,
         "is_filler": audio.is_filler,
+        "speaker_id": audio.speaker_id,
+        "cluster_key": audio.cluster_key,
+        "speaker_session_id": "session-1",
     }
 
 

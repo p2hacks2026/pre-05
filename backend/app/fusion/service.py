@@ -28,6 +28,9 @@ def fuse_audio(event: SensorEvent[object]) -> FusionResult | None:
             is_valid=audio.is_valid,
             is_backchannel=audio.is_backchannel,
             is_filler=audio.is_filler,
+            speaker_id=audio.speaker_id,
+            cluster_key=audio.cluster_key,
+            speaker_session_id=audio.speaker_session_id,
         )
     except ValidationError as error:
         logger.warning(

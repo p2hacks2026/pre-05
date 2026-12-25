@@ -153,6 +153,7 @@ class ControlTransport:
             state = self._hat_store.register(hat_id)
             state.connected = True
             state.last_seen_at = datetime.now(UTC)
+            state.wearer = None
             self._hat_store.update(state)
             logger.info("Control WebSocket connected hat_id=%r", hat_id)
 

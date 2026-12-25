@@ -55,6 +55,7 @@ def test_documentation() -> None:
                 "/health",
                 "/audio/status",
                 "/audio/latest",
+                "/control/hats/{hat_id}/wearer",
             }
 
     asyncio.run(check_documentation())

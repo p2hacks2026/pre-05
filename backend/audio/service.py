@@ -39,10 +39,17 @@ class AudioService:
         self._events: deque[AudioEvent] = deque(maxlen=config.events.queue_size)
         self._events_published = 0
         self._events_dropped = 0
+        self._speaker_session_id: str | None = None
 
     @property
     def is_running(self) -> bool:
         return self._running.is_set()
+
+    @property
+    def speaker_session_id(self) -> str | None:
+        if self.is_running and not self._stopping.is_set():
+            return self._speaker_session_id
+        return None
 
     @property
     def event_queue_dropped(self) -> int:
@@ -92,6 +99,7 @@ class AudioService:
                 raise
 
             cleanup = setup.pop_all()
+            self._speaker_session_id = uuid4().hex if tracker is not None else None
             self._thread = Thread(
                 target=self._run,
                 args=(cleanup, microphone, segmenter, tracker, worker, detector),
@@ -298,6 +306,9 @@ class AudioService:
             asr_latency_ms=result.asr_latency_ms,
             queue_wait_ms=result.queue_wait_ms,
             latency_ms=max(0.0, (detected_at - pending.speech_end_t) * 1000),
+            speaker_session_id=(
+                self._speaker_session_id if speaker_id is not None else None
+            ),
         )
         with self._event_lock:
             self._events_dropped += int(len(self._events) == self._events.maxlen)

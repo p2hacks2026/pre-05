@@ -230,11 +230,13 @@ def test_control_disabled_logs_discarded_command(
                 for message in caplog.messages
                 if message.startswith("Control command generated ")
             )
-            metadata = generated.removeprefix("Control command generated ")
-            assert "event_id=sample " in metadata and " hat_id=hat-01" in metadata
+            prefix = "Control command generated event_id=sample command_id="
+            assert generated.startswith(prefix)
+            command_id, _, fields = generated.removeprefix(prefix).partition(" ")
+            assert command_id and fields.startswith("hat_id=hat-01 ")
             assert (
-                f"Control discarded {metadata} reason=control_disabled"
-                in caplog.messages
+                f"Control discarded event_id=sample command_id={command_id} "
+                "hat_id=hat-01 reason=control_disabled" in caplog.messages
             )
 
     caplog.set_level("INFO", logger="app")

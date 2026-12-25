@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from app.config import DecisionConfig
 from app.core.models import ControlCommand
+from app.core.state import HatStateStore
 from app.fusion.models import FusionResult
 
 logger = logging.getLogger("app.decision")
@@ -17,22 +18,35 @@ class DecisionService:
         config: DecisionConfig,
         hat_id: str,
         clock: Callable[[], float] = perf_counter,
+        *,
+        hat_store: HatStateStore | None = None,
     ) -> None:
         self._hat_id = hat_id
         self._threshold = config.turn_score_threshold
         self._cooldown_s = config.cooldown_ms / 1000
         self._clock = clock
+        self._hat_store = hat_store
         self._next_activation_at = float("-inf")
         self._processed_events: dict[str, None] = {}
 
-    def decide(self, result: FusionResult) -> ControlCommand | None:
+    def decide(
+        self, result: FusionResult, *, active_speaker_session_id: str | None = None
+    ) -> ControlCommand | None:
         now = self._clock()
+        wearer_match = self._wearer_match(result, active_speaker_session_id)
         reason = self._rejection_reason(result, now)
+        suppressed = reason is None and wearer_match == "match"
+        if suppressed:
+            reason = "wearer_speech"
         if reason is not None:
             logger.info(
-                "Control rejected event_id=%s hat_id=%s reason=%s",
+                "Control rejected event_id=%s hat_id=%s speaker_id=%s "
+                "wearer_match=%s wearer_suppressed=%s reason=%s",
                 result.event_id,
                 self._hat_id,
+                result.speaker_id,
+                wearer_match,
+                suppressed,
                 reason,
             )
             return None
@@ -44,12 +58,29 @@ class DecisionService:
             del self._processed_events[next(iter(self._processed_events))]
 
         logger.info(
-            "Control command generated event_id=%s command_id=%s hat_id=%s",
+            "Control command generated event_id=%s command_id=%s hat_id=%s "
+            "speaker_id=%s wearer_match=%s wearer_suppressed=False",
             result.event_id,
             command.command_id,
             command.hat_id,
+            result.speaker_id,
+            wearer_match,
         )
         return command
+
+    def _wearer_match(
+        self, result: FusionResult, active_speaker_session_id: str | None
+    ) -> str:
+        if not (result.speaker_id and result.cluster_key and result.speaker_session_id):
+            return "unknown_speaker"
+        if result.speaker_session_id != active_speaker_session_id:
+            return "inactive_session"
+        hat = self._hat_store.get(self._hat_id) if self._hat_store is not None else None
+        if hat is None or not hat.connected or hat.wearer is None:
+            return "unbound"
+        if hat.wearer.speaker_session_id != active_speaker_session_id:
+            return "expired_binding"
+        return "match" if hat.wearer.cluster_key == result.cluster_key else "other"
 
     def _rejection_reason(self, result: FusionResult, now: float) -> str | None:
         if not result.is_valid:

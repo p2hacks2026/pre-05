@@ -2,6 +2,7 @@ from pathlib import Path
 from queue import Empty, Queue
 from time import perf_counter
 from unittest.mock import Mock
+from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI
@@ -20,14 +21,17 @@ class FakeAudioService:
         self.start_error: Exception | None = None
         self.stop_error: Exception | None = None
         self.stopped = False
+        self.speaker_session_id: str | None = None
 
     def start(self) -> None:
         self.is_running = True
+        self.speaker_session_id = uuid4().hex
         if self.start_error is not None:
             raise self.start_error
 
     def stop(self) -> None:
         self.is_running = False
+        self.speaker_session_id = None
         self.stopped = True
         if self.stop_error is not None:
             raise self.stop_error
@@ -39,7 +43,13 @@ class FakeAudioService:
             return None
 
     def send(
-        self, event_id: str, *, end: float | None = None, turn_score: float = 0.8
+        self,
+        event_id: str,
+        *,
+        end: float | None = None,
+        turn_score: float = 0.8,
+        speaker_id: str | None = "person1",
+        cluster_key: str | None = "c1",
     ) -> AudioEvent:
         now = perf_counter()
         occurred_at = now if end is None else end
@@ -49,8 +59,8 @@ class FakeAudioService:
             speech_start_t=occurred_at - 1,
             speech_end_t=occurred_at,
             detected_at=now,
-            speaker_id="person1",
-            cluster_key="c1",
+            speaker_id=speaker_id,
+            cluster_key=cluster_key,
             text="こんにちは",
             features=("noun_end",),
             turn_score=turn_score,
@@ -63,6 +73,9 @@ class FakeAudioService:
             asr_latency_ms=2,
             queue_wait_ms=3,
             latency_ms=6,
+            speaker_session_id=(
+                self.speaker_session_id if speaker_id is not None else None
+            ),
         )
         self.events.put_nowait(event)
         return event

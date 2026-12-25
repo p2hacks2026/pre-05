@@ -13,10 +13,18 @@ from pydantic import (
 type HatId = Annotated[str, StringConstraints(pattern=r"^[^\s/]+$")]
 
 
+class WearerBinding(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    speaker_session_id: str = Field(min_length=1)
+    cluster_key: str = Field(min_length=1)
+
+
 class HatState(BaseModel, validate_assignment=True):
     hat_id: str = Field(min_length=1)
     connected: bool = False
     last_seen_at: AwareDatetime | None = None
+    wearer: WearerBinding | None = None
 
     @field_validator("last_seen_at")
     @classmethod

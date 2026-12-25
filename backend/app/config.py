@@ -63,6 +63,7 @@ class ControlConfig(BaseModel):
 
     enabled: bool = False
     target_hat_id: HatId = "hat-01"
+    additional_target_hat_ids: list[HatId] = Field(default_factory=list)
 
 
 class AppConfig(BaseModel):

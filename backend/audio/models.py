@@ -22,3 +22,4 @@ class AudioEvent:
     asr_latency_ms: float
     queue_wait_ms: float
     latency_ms: float
+    speaker_session_id: str | None = None

@@ -14,3 +14,6 @@ class FusionResult(BaseModel):
     is_valid: bool
     is_backchannel: bool
     is_filler: bool
+    speaker_id: str | None = None
+    cluster_key: str | None = None
+    speaker_session_id: str | None = None
